@@ -7,103 +7,142 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pHES.__main__ import main
-from pHES.parser import Reaction, Species
+from pHES.parser import Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 
-def model(species, reactions, totals):
+def model(species, reactions=None, phases=None, initial_amounts=None, ph=(7.0, 7.0, 1.0)):
     return SimpleNamespace(
         species=species,
-        reactions=reactions,
-        totals=totals,
-        kw=1e-14,
-        ph=(7.0, 7.0, 1.0),
+        reactions={} if reactions is None else reactions,
+        phases={} if phases is None else phases,
+        initial_amounts={} if initial_amounts is None else initial_amounts,
+        ph=ph,
     )
 
 
 class SolverInputTests(unittest.TestCase):
-    def test_zero_total_returns_exact_zero(self):
-        equilibrium = model({"A": Species(0, {"A": 1})}, {}, {"A": 0.0})
+    def test_inert_species_is_determined_by_its_initial_amount(self):
+        equilibrium = model({"A": Species(0, {"A": 1})}, initial_amounts={"A": 0.1})
         solver = EquilibriumSolver(equilibrium)
-        self.assertEqual(solver.solve_at(7.0), {"A": 0.0})
-        self.assertEqual(solver.solve(), {7.0: {"A": 0.0}})
+        state = solver.solve_at(7.0)
+        self.assertAlmostEqual(state.concentrations["A"], 0.1, places=10)
+        self.assertEqual(state.phases, {})
 
-    def test_zero_total_with_independent_positive_component(self):
+    def test_species_with_no_source_returns_exact_zero(self):
         equilibrium = model(
             {"A": Species(0, {"A": 1}), "B": Species(0, {"B": 1})},
-            {"K": Reaction(5e6, {"H+": -1, "B": 1})},
-            {"A": 0.0, "B": 0.5},
+            initial_amounts={"A": 0.0},
         )
         self.assertEqual(
-            EquilibriumSolver(equilibrium).solve_at(7.0), {"A": 0.0, "B": 0.5}
+            EquilibriumSolver(equilibrium).solve_at(7.0).concentrations,
+            {"A": 0.0, "B": 0.0},
         )
 
-    def test_zero_total_in_positive_equilibrium_is_rejected(self):
+    def test_underdetermined_species_are_rejected_before_solving(self):
         equilibrium = model(
             {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
+            initial_amounts={"A": 0.1},
+        )
+        with self.assertRaisesRegex(ValueError, "Insufficient independent equilibrium constraints"):
+            EquilibriumSolver(equilibrium)
+
+    def test_component_free_species_without_water_is_underdetermined(self):
+        equilibrium = model({"OH-": Species(-1, {})})
+        with self.assertRaisesRegex(ValueError, "Insufficient independent equilibrium constraints"):
+            EquilibriumSolver(equilibrium)
+
+    def test_homogeneous_reaction_must_conserve_components(self):
+        equilibrium = model(
+            {"A": Species(0, {"A": 1}), "B": Species(0, {"B": 1})},
             {"K": Reaction(1.0, {"A": -1, "B": 1})},
-            {"A": 0.0},
+            initial_amounts={"A": 0.1},
         )
-        with self.assertRaisesRegex(ValueError, "zero-total species"):
+        with self.assertRaisesRegex(ValueError, "does not conserve component 'A'"):
             EquilibriumSolver(equilibrium)
 
-    def test_species_without_reaction_is_rejected(self):
-        equilibrium = model(
-            {"A": Species(0, {"A": 1}), "B": Species(0, {})},
-            {}, {"A": 0.1},
-        )
-        with self.assertRaisesRegex(
-            ValueError, "without reaction constraints: A, B"
-        ):
-            EquilibriumSolver(equilibrium)
-
-    def test_species_with_mass_balance_but_no_reaction_is_rejected(self):
-        equilibrium = model(
-            {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
-            {"K": Reaction(1.0, {"H+": -1, "A": 1})},
-            {"A": 0.1},
-        )
-        with self.assertRaisesRegex(ValueError, "without reaction constraints: B"):
-            EquilibriumSolver(equilibrium)
-
-    def test_component_without_mass_balance_is_rejected(self):
+    def test_reaction_cannot_reference_a_pure_phase(self):
         equilibrium = model(
             {"A": Species(0, {"A": 1})},
-            {"K": Reaction(1.0, {"H+": -1, "A": 1})},
-            {"A": 0.1, "B": 0.0},
+            {"K": Reaction(1.0, {"P": -1, "A": 1})},
+            {"P": Phase(1.0, {"A": 1}, {"P": -1, "A": 1})},
+            {"P": 0.1},
         )
-        with self.assertRaisesRegex(ValueError, "without species in mass balance: B"):
+        with self.assertRaisesRegex(ValueError, "involves pure phases: P"):
             EquilibriumSolver(equilibrium)
 
-    def test_fixed_ion_does_not_supply_mass_balance(self):
+    def test_phase_reaction_must_conserve_its_formula(self):
         equilibrium = model(
-            {"H+": Species(1, {"B": 1}), "A": Species(0, {"A": 1})},
-            {"K": Reaction(1e6, {"H+": -1, "A": 1})},
-            {"A": 0.1, "B": 0.1},
+            {"Ag+": Species(1, {"Ag": 1})},
+            phases={
+                "AgCl(s)": Phase(
+                    1e-10,
+                    {"Ag": 1, "Cl": 1},
+                    {"AgCl(s)": -1, "Ag+": 1},
+                )
+            },
+            initial_amounts={"AgCl(s)": 0.1},
         )
-        with self.assertRaisesRegex(ValueError, "without species in mass balance: B"):
+        with self.assertRaisesRegex(ValueError, "does not conserve component 'Cl'"):
             EquilibriumSolver(equilibrium)
 
-    def test_fixed_ions_need_no_explicit_reaction(self):
+    def test_phase_needs_minus_one_dissolution_coefficient(self):
+        equilibrium = model(
+            {"A": Species(0, {"A": 1})},
+            phases={"P": Phase(1.0, {"A": 1}, {"P": -2, "A": 2})},
+            initial_amounts={"P": 0.1},
+        )
+        with self.assertRaisesRegex(ValueError, "coefficient -1"):
+            EquilibriumSolver(equilibrium)
+
+    def test_fixed_hydrogen_ion_is_available_to_mass_action(self):
+        equilibrium = model(
+            {
+                "H+": Species(1, {}),
+                "HA": Species(0, {"A": 1}),
+                "A-": Species(-1, {"A": 1}),
+            },
+            {"Ka": Reaction(1e-5, {"HA": -1, "H+": 1, "A-": 1})},
+            initial_amounts={"HA": 0.1},
+        )
+        state = EquilibriumSolver(equilibrium).solve_at(7.0)
+        self.assertAlmostEqual(state.concentrations["H+"], 1e-7, places=15)
+        self.assertTrue(
+            math.isclose(
+                state.concentrations["A-"], 0.1 * 1e-5 / (1e-5 + 1e-7), rel_tol=1e-9
+            )
+        )
+        self.assertTrue(
+            math.isclose(
+                state.concentrations["HA"], 0.1 * 1e-7 / (1e-5 + 1e-7), rel_tol=1e-9
+            )
+        )
+
+    def test_water_phase_is_required_to_determine_hydroxide(self):
         equilibrium = model(
             {
                 "H+": Species(1, {}),
                 "OH-": Species(-1, {}),
-                "A": Species(0, {"A": 1}),
+                "HA": Species(0, {"A": 1}),
+                "A-": Species(-1, {"A": 1}),
             },
-            {"K": Reaction(1e6, {"H+": -1, "A": 1})},
-            {"A": 0.1},
+            {"Ka": Reaction(1e-5, {"HA": -1, "H+": 1, "A-": 1})},
+            initial_amounts={"HA": 0.1},
         )
-        self.assertAlmostEqual(EquilibriumSolver(equilibrium).solve_at(7.0)["A"], 0.1)
+        with self.assertRaisesRegex(ValueError, "Insufficient independent equilibrium constraints"):
+            EquilibriumSolver(equilibrium)
 
-    def test_reaction_constrained_species_is_allowed(self):
+    def test_incompatible_enforced_equilibria_are_not_accepted(self):
         equilibrium = model(
-            {"A": Species(0, {"A": 1}), "B": Species(0, {})},
-            {"K": Reaction(2.0, {"A": -1, "B": 1})},
-            {"A": 0.1},
+            {"A": Species(0, {"A": 1})},
+            phases={
+                "P": Phase(1.0, {"A": 1}, {"P": -1, "A": 1}),
+                "Q": Phase(2.0, {"A": 1}, {"Q": -1, "A": 1}),
+            },
+            initial_amounts={"P": float("inf"), "Q": float("inf")},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0)
-        self.assertTrue(math.isclose(concentrations["B"], 0.2, rel_tol=1e-8))
+        with self.assertRaisesRegex(RuntimeError, "No feasible constrained equilibrium"):
+            EquilibriumSolver(equilibrium).solve_at(7.0)
 
     def test_cli_reports_missing_file_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -124,14 +163,14 @@ class SolverInputTests(unittest.TestCase):
 
     def test_cli_reports_solver_error_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "unconstrained.json5"
+            path = Path(directory) / "underdetermined.json5"
             path.write_text(
                 '{"species":{"A":{"charge":0,"components":{"A":1}},'
-                '"B":{"charge":0,"components":{}}},"reactions":{},'
-                '"totals":{"A":0.1},"Kw":1e-14,"pH":[7.0,7.0,1.0]}',
+                '"B":{"charge":0,"components":{"A":1}}},"reactions":{},'
+                '"phases":{},"initial_amounts":{"A":0.1},"pH":[7.0,7.0,1.0]}',
                 encoding="utf-8",
             )
-            self.assert_cli_error(path, "without reaction constraints: A, B")
+            self.assert_cli_error(path, "Insufficient independent equilibrium constraints")
 
     def assert_cli_error(self, path, message):
         stderr = io.StringIO()

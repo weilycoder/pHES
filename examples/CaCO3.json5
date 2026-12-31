@@ -1,0 +1,35 @@
+{
+  "species": {
+    "H+": { "charge": 1, "components": {} },
+    "OH-": { "charge": -1, "components": {} },
+    "Ca2+": { "charge": 2, "components": { "Ca": 1 } },
+    // H2CO3 represents the neutral dissolved carbonic acid / CO2(aq) pool.
+    "H2CO3": { "charge": 0, "components": { "C": 1 } },
+    "HCO3-": { "charge": -1, "components": { "C": 1 } },
+    "CO3^2-": { "charge": -2, "components": { "C": 1 } },
+  },
+  "reactions": {
+    "Ka1": { "k": 4.3e-7, "nu": { "H2CO3": -1, "H+": 1, "HCO3-": 1 } },
+    "Ka2": { "k": 4.7e-11, "nu": { "HCO3-": -1, "H+": 1, "CO3^2-": 1 } },
+  },
+  "phases": {
+    // Calcite solubility product. At low pH the solid dissolves completely;
+    // at higher pH part of the finite initial solid remains.
+    "CaCO3(s)": {
+      "k": 3.3e-9,
+      "components": { "Ca": 1, "C": 1 },
+      "nu": { "CaCO3(s)": -1, "Ca2+": 1, "CO3^2-": 1 },
+    },
+    "water": {
+      "k": 1.0e-14,
+      "components": {},
+      "nu": { "water": -1, "H+": 1, "OH-": 1 },
+    },
+  },
+  "initial_amounts": {
+    // Change 0.01 to "inf" to make CaCO3(s) an always-present reservoir.
+    "CaCO3(s)": 0.01,
+    "water": "inf",
+  },
+  "pH": [4.0, 10.0, 0.1],
+}

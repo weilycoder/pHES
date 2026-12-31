@@ -4,17 +4,17 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from pHES.parser import EquilibriumInput, Reaction, Species, ph_point_count
+from pHES.parser import EquilibriumInput, Phase, Reaction, Species, ph_point_count
 from pHES.solver import EquilibriumSolver
 
 
-def make_equilibrium(species, reactions, total):
+def make_equilibrium(species, reactions, initial_amounts, phases=None, ph=(7.0, 7.0, 1.0)):
     return SimpleNamespace(
         species=species,
         reactions=reactions,
-        totals={"A": total},
-        kw=1e-14,
-        ph=(7.0, 7.0, 1.0),
+        phases={} if phases is None else phases,
+        initial_amounts=initial_amounts,
+        ph=ph,
     )
 
 
@@ -22,7 +22,7 @@ class NumericBoundsTests(unittest.TestCase):
     def parse_with(self, replacement):
         text = (
             '{"species":{"A":{"charge":0,"components":{"A":1}}},'
-            '"reactions":{},"totals":{"A":1.0},"Kw":1e-14,'
+            '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
             '"pH":[0.0,14.0,1.0]}'
         ).replace(*replacement)
         with tempfile.TemporaryDirectory() as directory:
@@ -39,41 +39,40 @@ class NumericBoundsTests(unittest.TestCase):
 
     def test_nonfinite_inputs_are_rejected(self):
         cases = [
-            ('"Kw":1e-14', '"Kw":NaN'),
-            ('"Kw":1e-14', '"Kw":Infinity'),
-            ('"totals":{"A":1.0}', '"totals":{"A":NaN}'),
+            ('"initial_amounts":{"A":1.0}', '"initial_amounts":{"A":NaN}'),
+            ('"initial_amounts":{"A":1.0}', '"initial_amounts":{"A":Infinity}'),
             ('"pH":[0.0,14.0,1.0]', '"pH":[0.0,14.0,NaN]'),
             ('"pH":[0.0,14.0,1.0]', '"pH":[0.0,Infinity,1.0]'),
-            ('"reactions":{}', '"reactions":{"K":{"k":NaN,"nu":{}}}'),
+            ('"reactions":{}', '"reactions":{"K":{"k":NaN,"nu":{"A":1}}}'),
         ]
         for old, new in cases:
             with self.subTest(value=new), self.assertRaisesRegex(ValueError, "finite"):
                 self.parse_with((old, new))
 
-    def test_large_and_small_positive_totals(self):
-        for total in (1e50, 1e-50):
+    def test_large_and_small_positive_amounts(self):
+        for total in (1e50, 1e-50, 1e100, 1e-100):
             with self.subTest(total=total):
                 equilibrium = make_equilibrium(
                     {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
                     {"K": Reaction(1.0, {"A": -1, "B": 1})},
-                    total,
+                    {"A": total},
                 )
-                concentrations = EquilibriumSolver(equilibrium).solve_at(7.0)
+                concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
                 self.assertTrue(
-                    math.isclose(sum(concentrations.values()), total, rel_tol=1e-8)
+                    math.isclose(sum(concentrations.values()), total, rel_tol=1e-12)
                 )
                 self.assertTrue(
-                    math.isclose(concentrations["A"], total / 2, rel_tol=1e-8)
+                    math.isclose(concentrations["A"], total / 2, rel_tol=1e-12)
                 )
 
     def test_coupled_extreme_species(self):
         equilibrium = make_equilibrium(
             {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
             {"K": Reaction(1e-100, {"A": -1, "B": 1})},
-            1e50,
+            {"A": 1e50},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0)
-        self.assertTrue(math.isclose(sum(concentrations.values()), 1e50, rel_tol=1e-8))
+        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        self.assertTrue(math.isclose(sum(concentrations.values()), 1e50, rel_tol=1e-12))
         self.assertTrue(
             math.isclose(
                 math.log(concentrations["B"]) - math.log(concentrations["A"]),
@@ -81,6 +80,67 @@ class NumericBoundsTests(unittest.TestCase):
                 abs_tol=1e-8,
             )
         )
+
+    def test_finite_phase_extreme_inventory_and_solubility(self):
+        phase = Phase(
+            1.8e-20,
+            {"Ag": 1, "Cl": 1},
+            {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1},
+        )
+        species = {
+            "Ag+": Species(1, {"Ag": 1}),
+            "Cl-": Species(-1, {"Cl": 1}),
+        }
+        for total in (1e30, 1e-30):
+            with self.subTest(total=total):
+                equilibrium = make_equilibrium(
+                    species, {}, {"AgCl(s)": total}, {"AgCl(s)": phase}
+                )
+                state = EquilibriumSolver(equilibrium).solve_at(7.0)
+                phase_state = state.phases["AgCl(s)"]
+                if total > 1e-10:
+                    self.assertEqual(phase_state.status, "present")
+                    self.assertTrue(
+                        math.isclose(
+                            state.concentrations["Ag+"] + phase_state.amount,
+                            total,
+                            rel_tol=1e-8,
+                        )
+                    )
+                    self.assertAlmostEqual(
+                        state.concentrations["Ag+"] * state.concentrations["Cl-"],
+                        1.8e-20,
+                        delta=1.8e-20 * 1e-8,
+                    )
+                else:
+                    self.assertEqual(phase_state.status, "exhausted")
+                    self.assertEqual(phase_state.amount, 0.0)
+                    self.assertLess(phase_state.saturation_index, -10.0)
+                    self.assertTrue(
+                        math.isclose(state.concentrations["Ag+"], total, rel_tol=1e-12)
+                    )
+
+    def test_excess_phase_without_finite_inventory_at_extreme_constants(self):
+        species = {
+            "Ag+": Species(1, {"Ag": 1}),
+            "Cl-": Species(-1, {"Cl": 1}),
+        }
+        for k in (1e-100, 1.8e-10, 1e100):
+            with self.subTest(k=k):
+                phase = Phase(k, {"Ag": 1, "Cl": 1}, {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1})
+                equilibrium = make_equilibrium(
+                    species, {}, {"AgCl(s)": float("inf")}, {"AgCl(s)": phase}
+                )
+                state = EquilibriumSolver(equilibrium).solve_at(7.0)
+                self.assertEqual(state.phases["AgCl(s)"].status, "excess")
+                self.assertIsNone(state.phases["AgCl(s)"].amount)
+                self.assertTrue(
+                    math.isclose(
+                        state.concentrations["Ag+"] * state.concentrations["Cl-"],
+                        k,
+                        rel_tol=1e-8,
+                    )
+                )
 
 
 if __name__ == "__main__":

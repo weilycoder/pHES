@@ -12,7 +12,17 @@
     // HA- <-> H+ + A2-
     "Ka2": { "k": 5.6e-11, "nu": { "HA-": -1, "H+": 1, "A2-": 1 } },
   },
-  "totals": { "A": 0.1 },
-  "Kw": 1.0e-14,
+  "phases": {
+    // Water is an always-present solvent phase. Its reaction constant replaces Kw.
+    "water": {
+      "k": 1.0e-14,
+      "components": {},
+      "nu": { "water": -1, "H+": 1, "OH-": 1 },
+    },
+  },
+  "initial_amounts": {
+    "H2A": 0.1,
+    "water": "inf",
+  },
   "pH": [0.0, 14.0, 0.1],
 }
