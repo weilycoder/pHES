@@ -1,0 +1,18 @@
+{
+  "species": {
+    "H+": { "charge": 1, "components": {} },
+    "OH-": { "charge": -1, "components": {} },
+    "H2A": { "charge": 0, "components": { "A": 1 } },
+    "HA-": { "charge": -1, "components": { "A": 1 } },
+    "A2-": { "charge": -2, "components": { "A": 1 } },
+  },
+  "reactions": {
+    // H2A <-> H+ + HA-
+    "Ka1": { "k": 4.2e-07, "nu": { "H2A": -1, "H+": 1, "HA-": 1 } },
+    // HA- <-> H+ + A2-
+    "Ka2": { "k": 5.6e-11, "nu": { "HA-": -1, "H+": 1, "A2-": 1 } },
+  },
+  "totals": { "A": 0.1 },
+  "Kw": 1.0e-14,
+  "pH": [0.0, 14.0, 0.1],
+}
