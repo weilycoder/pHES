@@ -4,7 +4,7 @@ This file gives coding agents and automated contributors the working rules for t
 
 ## Project overview
 
-pHES is a small Python package that solves pH-dependent aqueous and pure-phase equilibria. For each pH on a requested grid, it combines reaction mass-action equations, pure-phase saturation conditions, and component balances derived from finite initial additions. Finite phases may dissolve completely or precipitate; initially infinite phases are always-present reservoirs. Water ionization is an explicit excess solvent phase, not a built-in `Kw` relation. The public entry point is the `pHES` module under `src/pHES/`.
+pHES is a small Python package that solves aqueous and pure-phase equilibria over a configured independent variable. For each coordinate value on a requested grid, it combines reaction mass-action equations, pure-phase saturation conditions, and component balances derived from finite initial additions. The independent variable is the negative base-10 log of one declared, component-free aqueous species; choosing `H+` gives pH and choosing `OH-` gives pOH. Finite phases may dissolve completely or precipitate; initially infinite phases are always-present reservoirs. Water ionization is an explicit excess solvent phase, not a built-in `Kw` relation. The public entry point is the `pHES` module under `src/pHES/`.
 
 ## Documentation synchronization (required)
 
@@ -44,6 +44,12 @@ Documentation is part of the definition of done for every change, not a follow-u
   poetry run python -m pHES examples/CaCO3.json5
   ```
 
+- Run the pOH-coordinate sample:
+
+  ```powershell
+  poetry run python -m pHES examples/H2A_pOH.json5
+  ```
+
 - Run only one test module while iterating, for example:
 
   ```powershell
@@ -57,11 +63,11 @@ Documentation is part of the definition of done for every change, not a follow-u
 | File | Responsibility |
 | --- | --- |
 | `src/pHES/models.py` | `Species`, `Reaction`, and `Phase` input records; strict type checks, finite/positive constants, non-negative component counts, and removal of zero coefficients from dictionaries. |
-| `src/pHES/parser.py` | `EquilibriumInput`: read UTF-8 JSON5, enforce the exact root schema, parse strict field types and `initial_amounts`, and reject unsupported root fields. |
-| `src/pHES/grid.py` | `ph_point_count`: validate the pH range and step and enforce the 10,000-point limit before allocation. |
-| `src/pHES/constraints.py` | `validate_constraints`: enforce component conservation, compute finite inventories and unavailable species, identify finite and excess phases, and compute the conserved component nullspace open directions cannot change. Returns an `EquilibriumConstraints` record. |
-| `src/pHES/solver.py` | `EquilibriumSolver`: build structural Jacobian patterns and reject underdetermined states, search candidate finite-phase active sets, solve each equality system with `scipy.optimize.least_squares`, check complementarity, and return `EquilibriumState`/`PhaseState`. |
-| `src/pHES/visualizer.py` | `plot_speciation`: plot aqueous concentrations against pH, accepting structured states or plain mappings. |
+| `src/pHES/parser.py` | `EquilibriumInput`: read UTF-8 JSON5, enforce the exact root schema, parse strict field types, `initial_amounts`, and the `independent_variable` definition, and reject unsupported root fields. |
+| `src/pHES/grid.py` | `IndependentVariable` and `point_count`: hold the selected species, display label, and grid; validate the grid and enforce the 10,000-point limit before allocation. |
+| `src/pHES/constraints.py` | `validate_constraints`: enforce component conservation and the component-free fixed species requirement, compute finite inventories and unavailable species, identify finite and excess phases, and compute the conserved component nullspace open directions cannot change. Returns an `EquilibriumConstraints` record. |
+| `src/pHES/solver.py` | `EquilibriumSolver`: hold the selected fixed species, build structural Jacobian patterns and reject underdetermined states, search candidate finite-phase active sets, solve each equality system with `scipy.optimize.least_squares`, check complementarity, and return `EquilibriumState`/`PhaseState`. |
+| `src/pHES/visualizer.py` | `plot_speciation`: plot aqueous concentrations against the configured independent variable, accepting structured states or plain mappings. |
 | `src/pHES/__main__.py` | argparse CLI: load input, solve, plot, and report expected errors without a traceback. |
 | `tests/` | Standard-library `unittest` regression tests. |
 
@@ -69,29 +75,30 @@ Data flows from `EquilibriumInput` through validation and constraint reduction i
 
 ## Input schema
 
-- Input files are UTF-8 JSON5. The root object must contain exactly `species`, `reactions`, `phases`, `initial_amounts`, and `pH`. Missing or unexpected keys are errors. JSON5 comments and trailing commas are supported.
+- Input files are UTF-8 JSON5. The root object must contain exactly `species`, `reactions`, `phases`, `initial_amounts`, and `independent_variable`. Missing or unexpected keys are errors; the former root `pH` field is not accepted. JSON5 comments and trailing commas are supported.
+- `independent_variable` must be an object with exactly `species`, `grid`, and optionally `label`. `species` names a declared aqueous species whose `components` must be empty; component-bearing species are not supported as the independent variable. `grid` is `[minimum, maximum, step]`, with three finite floats, non-decreasing bounds, a positive step, and at most 10,000 grid points. `label` is an optional non-empty string used for the axis and diagnostics. When omitted, it is `pH` for `H+`, `pOH` for `OH-`, and `p` plus the species name otherwise. The label does not change the model: the coordinate is always `-log10` of the selected species concentration.
 - `species` maps aqueous species names to `{charge: int, components: object}`. Component names cannot be `H+` or `OH-`. `reactions` maps names to `{k: float, nu: object}`. `phases` maps pure-phase names to `{k: float, components: object, nu: object}`. Species and phase names share one namespace and cannot collide.
 - Component counts are integers and must be non-negative. Stoichiometric coefficients are integers and may be positive or negative; zero coefficients are discarded. A homogeneous reaction needs at least one nonzero coefficient and must conserve every modeled component. A phase's own coefficient in its dissolution reaction must be exactly `-1`; it may reference no other phase, must include at least one aqueous participant, and the aqueous stoichiometry must reproduce the phase's `components` formula. Every pure phase needs an explicit initial amount, including zero.
 - `initial_amounts` maps a declared species or phase name to a finite non-negative float (amount per litre of solution) or, only for a pure phase, the exact string `"inf"`. Integer literals are not accepted where a float is required. Inf is not a large number and never enters arithmetic as one. An aqueous species without components, including `H+` and `OH-`, cannot be given an initial amount.
 - A phase with empty `components` is a solvent phase, not a material solid. It must have infinite initial amount. At most one solvent phase is supported. Its dissolution reaction must conserve modeled components; a solvent phase cannot supply unbounded tracked material. To model water autoionization, declare `H+`, `OH-`, and an excess water phase with the appropriate `k`. The solvent phase carries the water equilibrium constant; the root schema has no `Kw` key.
-- All scalar checks use the actual JSON runtime type, not loose numeric coercion: integer fields must be `int`, floating fields must be `float`, and booleans are not accepted as numbers. pH values, amounts, and constants must be finite.
+- All scalar checks use the actual JSON runtime type, not loose numeric coercion: integer fields must be `int`, floating fields must be `float`, and booleans are not accepted as numbers. Grid values, amounts, and constants must be finite.
 - Validation failures in the library should be explicit `ValueError`, `TypeError`, or `KeyError` where consistent with current code. The CLI catches expected input, parsing, and solve failures and converts them to argparse errors: exit code `2`, message on stderr, no traceback. Do not broadly catch unrelated programming errors in the CLI.
-- When changing a validation rule, update the Chinese `README.md`, the relevant regression tests, and `examples/H2A.json5` if the accepted format changes.
+- When changing a validation rule, update the Chinese `README.md`, the relevant regression tests, and the example inputs if the accepted format changes.
 
 ## Model and invariants
 
 Preserve these semantics unless the task explicitly changes the model:
 
-- `H+` is a fixed boundary species when declared and referenced: at each pH its log concentration is `-pH ln(10)`. It is excluded from numerical unknowns and does not count toward component inventories. A declared `H+` must have empty components.
-- `OH-` has no built-in concentration or `Kw` relation. It is an ordinary declared aqueous species. Without a water phase it must be determined by other reactions and constraints, or the model is underdetermined. No implicit species are injected into reactions.
-- A species' `components` cannot use `H+` or `OH-` as component names. Every modeled component moves only through component-conserving homogeneous reactions and phase dissolution reactions. Do not relax this to let pH generate material from nothing.
+- The independent variable fixes exactly one declared species `S` with empty `components`: at coordinate `x`, its log concentration is `-x ln(10)`. `S` is excluded from numerical unknowns and does not count toward component inventories. Choosing `S = H+` gives pH; choosing `S = OH-` gives pOH. A declared `H+` must still have empty components, and a component-free fixed species cannot supply tracked material. Do not add an implicit `H+` concentration or `Kw` relation when another species is selected, and do not allow component-bearing species to be selected without an explicit model change for their material contribution.
+- `OH-` has no built-in concentration or `Kw` relation. If it is not the selected fixed species, it is an ordinary declared aqueous unknown. Without a water phase or another relation it must be determined by reactions and constraints, or the model is underdetermined. The same applies to `H+` when `OH-` is selected. No implicit species are injected into reactions.
+- A species' `components` cannot use `H+` or `OH-` as component names. Every modeled component moves only through component-conserving homogeneous reactions and phase dissolution reactions. A fixed independent-variable species has no components and therefore cannot generate material from the coordinate.
 - Pure-phase activities are one and are omitted from mass-action quotients. For a phase dissolution constant `k`, define `SI = ln(Q/k)` over aqueous participants. A finite phase has residual amount `n >= 0`, must satisfy `SI <= 0`, and must satisfy `n * SI = 0`. It is present when `n > 0`, exhausted/absent when `n = 0`; when absent its saturation equality disappears and it may be undersaturated. A zero initial amount does not forbid precipitation. Residual `n` is not bounded above by the initial solid amount: total finite inventory bounds all forms together, so more solid can precipitate than was initially present.
 - An excess (infinite) phase has no amount unknown, is always present, and always satisfies `SI = 0`. It opens every component direction in its formula vector. The solver must conserve only combinations orthogonal to the span of excess-phase formulas; do not keep per-component totals fixed for components an excess phase can supply. Do not approximate an excess phase by a huge finite amount.
 - A solvent phase has an empty formula and is a special excess phase: it supplies no tracked components and imposes only its saturation equality. It is not included in component masses. An excess phase with a non-empty formula supplies or absorbs tracked material and therefore removes its directions from the conserved inventory.
 - Finite inventory `B` is computed exclusively from `initial_amounts`: each finite initial dissolved species or finite initial phase contributes amount times its component counts. At equilibrium `B = A c + F n` for aqueous concentrations `c` and finite residual phase amounts `n`, restricted to the conserved nullspace if excess phases exist. The input supplies no separate component-total table, and `n` is not bounded by `n_initial`.
 - A component with no positive finite source and no excess supply is unavailable. Non-fixed species containing it are forced to exact zero and removed from unknowns. This is direction-aware: a component supplied by an excess phase is available even when all finite initial inputs for it are zero, so `B_c = 0` does not imply zero concentration for that component.
 - Every accepted finite-phase state must satisfy all saturation inequalities, not just least-squares residual tolerances for equalities. Check candidate active sets structurally before numerically. Inert dissolved species may be allowed without a reaction when mass balances determine them; appearing in a reaction is not a general requirement for a species.
-- The solver does **not** enforce electroneutrality. `Species.charge` is validated and stored but does not enter any equation. This omission is intentional: pH is an input varied by adding an inert acid or base, which introduces counterions not modeled or plotted, and excess phases can introduce additional unmodeled ions. An unrestricted charge-balance equation is not part of the general solver; using `charge` must account for unmodeled titrant ions and the calibration-point design.
+- The solver does **not** enforce electroneutrality. `Species.charge` is validated and stored but does not enter any equation. This omission is intentional: the independent variable is an input varied by adding an inert acid or base or another unmodeled reservoir, which introduces counterions not modeled or plotted, and excess phases can introduce additional unmodeled ions. An unrestricted charge-balance equation is not part of the general solver; using `charge` must account for unmodeled titrant ions and the calibration-point design.
 
 ## Numerical invariants
 
@@ -99,14 +106,14 @@ Preserve these semantics unless the task explicitly changes the model:
 - Structural sufficiency is checked with the Jacobian pattern with respect to log variables and phase amounts. A candidate finite-phase active set is underdetermined if the structural matrix does not have full column rank. For up to 10 possible finite phases, all active sets are enumerated at construction and at least one sufficient set must exist; larger systems are checked per candidate during solving. A structurally full-rank system can still be overconstrained or infeasible; that is a runtime solve failure, not proof of sufficiency.
 - For each candidate active set, solve homogeneous mass actions, saturation equalities for always-present and active phases, and independent projected component balances. Inactive finite phases contribute only their inequality checks. Switch candidates when an absent phase has `SI > 1e-8` or a present finite amount falls to `1e-10` of the maximum inventory/aqueous material/phase scale; that latter candidate is treated as exhausted and rechecked without the phase. Bound phase amounts by `exp(700)` as all other log variables.
 - A solve is accepted only when all equality residuals are finite and their absolute maximum is at most `1e-8`. Balance residuals with positive finite inventory use a fixed inventory scale (avoiding vanishing gradients when a large amount collapses); zero-inventory directions use their present material terms. The residual formulation is relative to these scales.
-- Along a pH grid, reuse the previous equality solution as an initial guess and retry a failed point from scratch. `solve_at(ph)` solves only that point with default initial guesses. Candidate search must consider phase exhaustion and activation, not only local warm-start continuation.
-- The pH grid contains `floor((max - min) / step + 1e-9) + 1` points, capped at 10,000. It includes the maximum only when it lies on the step grid.
+- Along the independent-variable grid, reuse the previous equality solution as an initial guess and retry a failed point from scratch. `solve_at(value)` solves only that point with default initial guesses. Candidate search must consider phase exhaustion and activation, not only local warm-start continuation.
+- The grid contains `floor((max - min) / step + 1e-9) + 1` points, capped at 10,000. It includes the maximum only when it lies on the step grid.
 
 ## Output and presentation
 
-- `solve_at(ph)` returns an `EquilibriumState`; `solve()` returns `{ph: EquilibriumState}`. `EquilibriumState.concentrations` contains all declared aqueous species, including declared `H+` and `OH-`. `EquilibriumState.phases` contains all declared phases.
+- `solve_at(value)` returns an `EquilibriumState`; `solve()` returns `{coordinate value: EquilibriumState}`. `EquilibriumState.value` is the coordinate value and `EquilibriumState.variable` is the configured label. `EquilibriumState.concentrations` contains all declared aqueous species, including declared `H+` and `OH-` (the selected fixed species therefore appears at its imposed concentration). `EquilibriumState.phases` contains all declared phases.
 - `PhaseState.status` is `present` (finite positive residual), `exhausted` (finite initial amount was positive, residual now zero), `absent` (finite initial amount zero, residual zero), or `excess` (infinite reservoir, `amount is None`). `saturation_index` is natural-log `ln(Q/k)`, or `None` when an unavailable species makes it undefined for an absent finite phase. Do not report an amount for an excess or solvent phase. Report boundary states with zero residual.
-- `plot_speciation` consumes structured states (all declared aqueous species are plotted) and accepts plain concentration mappings. Pure phases are not concentration curves.
+- `plot_speciation` consumes structured states (all declared aqueous species are plotted) and accepts plain concentration mappings. Structured states supply the x-axis label from `state.variable`; plain mappings default to `Independent variable` and accept an explicit `xlabel`. Pure phases are not concentration curves.
 
 ## Code and documentation conventions
 
@@ -118,7 +125,7 @@ Preserve these semantics unless the task explicitly changes the model:
 
 ## Testing expectations
 
-- Add focused `unittest` regression tests for every behavior change, especially input validation, phase exhaustion/boundary conditions, excess-phase conservation, water ionization, zero/unavailable components, structural underdetermination, and CLI error output.
+- Add focused `unittest` regression tests for every behavior change, especially input validation, independent-variable selection and pH/pOH parity, phase exhaustion/boundary conditions, excess-phase conservation, water ionization, zero/unavailable components, structural underdetermination, and CLI error output.
 - Existing tests use temporary directories and UTF-8 files for parser/CLI cases. For successful CLI tests, avoid opening a real plotting window by patching the plotting/display boundary, or test the solver and visualizer APIs directly.
 - Numerical tests should use relative tolerances where concentrations are extreme and absolute tolerances for log-space identities or residuals. Cover both large and small finite amounts and constants when changing scaling, phase residual logic, or saturation checks.
 - Before finishing, review the full diff, check that documentation reflects it, run the relevant checks, and confirm `git status`. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.

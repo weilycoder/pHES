@@ -2,8 +2,19 @@ import math
 
 import pyjson5
 
-from .grid import ph_point_count
+from .grid import IndependentVariable, default_variable_label, point_count
 from .models import Phase, Reaction, Species, require_type
+
+
+def _parse_grid(raw: object, label: str) -> tuple[float, float, float]:
+    grid = require_type(raw, list, f"{label} grid")
+    if len(grid) != 3:
+        raise ValueError(f"{label} grid must be [minimum, maximum, step]")
+    minimum = require_type(grid[0], float, f"minimum {label}")
+    maximum = require_type(grid[1], float, f"maximum {label}")
+    step = require_type(grid[2], float, f"{label} step size")
+    point_count(minimum, maximum, step, label=label)
+    return minimum, maximum, step
 
 
 class EquilibriumInput:
@@ -92,14 +103,47 @@ class EquilibriumInput:
             if self.initial_amounts[name] != math.inf:
                 raise ValueError(f"Solvent phase {name!r} must have infinite initial amount")
 
-        ph_set = require_type(data.pop("pH"), list, "pH")
-        if len(ph_set) != 3:
-            raise ValueError("pH must be [minimum, maximum, step]")
-        ph_min = require_type(ph_set[0], float, "minimum pH")
-        ph_max = require_type(ph_set[1], float, "maximum pH")
-        ph_step = require_type(ph_set[2], float, "pH step size")
-        ph_point_count(ph_min, ph_max, ph_step)
-        self.ph = (ph_min, ph_max, ph_step)
+        if "independent_variable" not in data:
+            unexpected = ", ".join(sorted(data))
+            message = "Input must define independent_variable"
+            if unexpected:
+                message += f"; unexpected keys in input file: {unexpected}"
+            raise ValueError(message)
+        raw_variable = require_type(
+            data.pop("independent_variable"), dict, "independent variable definition"
+        )
+        unexpected = set(raw_variable) - {"species", "label", "grid"}
+        if unexpected:
+            raise ValueError(
+                "Unexpected keys in independent variable definition: "
+                + ", ".join(sorted(unexpected))
+            )
+        if "species" not in raw_variable:
+            raise ValueError("Independent variable definition needs species")
+        species = require_type(
+            raw_variable.pop("species"), str, "independent variable species"
+        )
+        if species not in self.species:
+            raise ValueError(
+                f"Independent variable species is not declared: {species!r}"
+            )
+        if self.species[species].components:
+            raise ValueError(
+                f"Independent variable species cannot contain components: {species!r}"
+            )
+        label = require_type(
+            raw_variable.pop("label", default_variable_label(species)),
+            str,
+            "independent variable label",
+        )
+        if not label.strip():
+            raise ValueError("Independent variable label must not be empty")
+        if "grid" not in raw_variable:
+            raise ValueError("Independent variable definition needs grid")
+        grid = _parse_grid(raw_variable.pop("grid"), label)
+        self.independent_variable = IndependentVariable(
+            species=species, label=label, grid=grid
+        )
 
         if data:
             raise ValueError(f"Unexpected keys in input file: {', '.join(data.keys())}")

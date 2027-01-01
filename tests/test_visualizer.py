@@ -27,6 +27,21 @@ class VisualizerTests(unittest.TestCase):
         results = {7.0: {"A": 0.1}}
         figure, axes = plot_speciation(results)
         self.assertEqual([line.get_label() for line in axes.lines], ["A"])
+        self.assertEqual(axes.get_xlabel(), "Independent variable")
+        plt.close(figure)
+
+    def test_plot_uses_the_independent_variable_label(self):
+        states = EquilibriumSolver(
+            EquilibriumInput("examples/H2A_pOH.json5")
+        ).solve()
+        figure, axes = plot_speciation(states)
+        self.assertEqual(axes.get_xlabel(), "pOH")
+        plt.close(figure)
+
+    def test_explicit_xlabel_overrides_inferred_label(self):
+        results = {7.0: {"A": 0.1}}
+        figure, axes = plot_speciation(results, xlabel="pOH")
+        self.assertEqual(axes.get_xlabel(), "pOH")
         plt.close(figure)
 
 

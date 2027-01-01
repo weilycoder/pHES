@@ -9,8 +9,8 @@ from typing import Literal
 import numpy as np
 from scipy.optimize import least_squares
 
-from .constraints import H_PLUS, EquilibriumConstraints, validate_constraints
-from .grid import ph_point_count
+from .constraints import EquilibriumConstraints, validate_constraints
+from .grid import point_count
 from .parser import EquilibriumInput
 
 MIN_LOG_CONCENTRATION = -700.0
@@ -38,9 +38,10 @@ class PhaseState:
 
 @dataclass(frozen=True)
 class EquilibriumState:
-    """Aqueous concentrations and pure-phase states at one pH."""
+    """Aqueous concentrations and pure-phase states at one coordinate value."""
 
-    ph: float
+    value: float
+    variable: str
     concentrations: dict[str, float]
     phases: dict[str, PhaseState]
 
@@ -48,11 +49,15 @@ class EquilibriumState:
 class EquilibriumSolver:
     def __init__(self, equilibrium: EquilibriumInput):
         self.equilibrium = equilibrium
+        self.variable = equilibrium.independent_variable
+        self.variable_label = self.variable.label
+        self._fixed_species = self.variable.species
         self._constraints: EquilibriumConstraints = validate_constraints(
             equilibrium.species,
             equilibrium.reactions,
             equilibrium.phases,
             equilibrium.initial_amounts,
+            fixed_species=self._fixed_species,
         )
         self.unknowns = list(self._constraints.unknown_species)
         self._unknown_index = {name: i for i, name in enumerate(self.unknowns)}
@@ -100,18 +105,18 @@ class EquilibriumSolver:
 
         reaction_items = list(reactions.items())
         self._reaction_a = np.zeros((len(reaction_items), unknown_count), dtype=float)
-        self._reaction_h = np.zeros(len(reaction_items), dtype=float)
+        self._reaction_fixed = np.zeros(len(reaction_items), dtype=float)
         self._reaction_log_k = np.zeros(len(reaction_items), dtype=float)
         for row, (_, reaction) in enumerate(reaction_items):
             for name, coefficient in reaction.nu.items():
-                if name == H_PLUS:
-                    self._reaction_h[row] = coefficient
+                if name == self._fixed_species:
+                    self._reaction_fixed[row] = coefficient
                 else:
                     self._reaction_a[row, self._unknown_index[name]] = coefficient
             self._reaction_log_k[row] = math.log(reaction.k)
 
         self._phase_a: dict[str, np.ndarray] = {}
-        self._phase_h: dict[str, float] = {}
+        self._phase_fixed: dict[str, float] = {}
         self._phase_log_k: dict[str, float] = {}
         self._phase_formula = np.zeros(
             (len(self._possible), component_count), dtype=float
@@ -121,12 +126,12 @@ class EquilibriumSolver:
             for participant, coefficient in phase.nu.items():
                 if participant == name:
                     continue
-                if participant == H_PLUS:
-                    self._phase_h[name] = coefficient
+                if participant == self._fixed_species:
+                    self._phase_fixed[name] = coefficient
                 elif participant in self._unknown_index:
                     coefficients[self._unknown_index[participant]] = coefficient
             self._phase_a[name] = coefficients
-            self._phase_h.setdefault(name, 0.0)
+            self._phase_fixed.setdefault(name, 0.0)
             self._phase_log_k[name] = math.log(phase.k)
 
         for row, name in enumerate(self._possible):
@@ -173,32 +178,32 @@ class EquilibriumSolver:
             return active in self._sufficient_sets
         return self._is_structurally_sufficient(active)
 
-    def ph_values(self) -> list[float]:
-        ph_min, ph_max, ph_step = self.equilibrium.ph
-        count = ph_point_count(ph_min, ph_max, ph_step)
-        return [ph_min + i * ph_step for i in range(count)]
+    def variable_values(self) -> list[float]:
+        minimum, maximum, step = self.variable.grid
+        count = point_count(minimum, maximum, step, label=self.variable_label)
+        return [minimum + i * step for i in range(count)]
 
-    def solve_at(self, ph: float) -> EquilibriumState:
-        """Solve one pH point without reusing a previous solution."""
-        state, _, _ = self._solve_point(ph, None, ())
+    def solve_at(self, value: float) -> EquilibriumState:
+        """Solve one coordinate value without reusing a previous solution."""
+        state, _, _ = self._solve_point(value, None, ())
         return state
 
     def solve(self) -> dict[float, EquilibriumState]:
-        """Solve the full pH grid, reusing each solution as the next initial guess."""
+        """Solve the full grid, reusing each solution as the next initial guess."""
         results: dict[float, EquilibriumState] = {}
         previous_warm: dict[str, float] | None = None
         previous_active: tuple[str, ...] = ()
-        for ph in self.ph_values():
+        for value in self.variable_values():
             try:
                 state, previous_warm, previous_active = self._solve_point(
-                    ph, previous_warm, previous_active
+                    value, previous_warm, previous_active
                 )
             except RuntimeError:
-                state, previous_warm, previous_active = self._solve_point(ph, None, ())
-            results[ph] = state
+                state, previous_warm, previous_active = self._solve_point(value, None, ())
+            results[value] = state
         return results
 
-    def _default_guess(self, ph: float, active: frozenset[str]) -> np.ndarray:
+    def _default_guess(self, value: float, active: frozenset[str]) -> np.ndarray:
         values: list[float] = []
         for name in self.unknowns:
             scales = [
@@ -228,11 +233,11 @@ class EquilibriumSolver:
 
     def _guess(
         self,
-        ph: float,
+        value: float,
         active: frozenset[str],
         warm: dict[str, float] | None,
     ) -> np.ndarray:
-        values = self._default_guess(ph, active)
+        values = self._default_guess(value, active)
         if warm is None:
             return values
         for i, name in enumerate(self.unknowns):
@@ -244,11 +249,11 @@ class EquilibriumSolver:
                 values[offset + j] = warm[name]
         return values
 
-    def _residual_function(self, ph: float, active: frozenset[str]):
+    def _residual_function(self, value: float, active: frozenset[str]):
         unknown_count = len(self.unknowns)
         active_names = [name for name in self._possible if name in active]
         saturated = [*self._always_saturated, *active_names]
-        log_h = -ph * math.log(10.0)
+        log_fixed = -value * math.log(10.0)
         formula = (
             self._phase_formula[
                 [self._possible.index(name) for name in active_names]
@@ -264,12 +269,13 @@ class EquilibriumSolver:
             concentrations = np.exp(log_concentrations)
             amounts = np.exp(x[unknown_count:]) if active_names else np.zeros(0)
             reaction_terms = (
-                self._reaction_a @ log_concentrations + self._reaction_h * log_h
+                self._reaction_a @ log_concentrations
+                + self._reaction_fixed * log_fixed
             )
             saturation_terms = np.array(
                 [
                     self._phase_a[name] @ log_concentrations
-                    + self._phase_h[name] * log_h
+                    + self._phase_fixed[name] * log_fixed
                     - self._phase_log_k[name]
                     for name in saturated
                 ],
@@ -304,13 +310,13 @@ class EquilibriumSolver:
 
     def _solve_equality(
         self,
-        ph: float,
+        value: float,
         active: frozenset[str],
         warm: dict[str, float] | None,
     ) -> tuple[np.ndarray, dict[str, float]] | None:
-        residual = self._residual_function(ph, active)
-        warm_guess = self._guess(ph, active, warm)
-        default_guess = self._guess(ph, active, None)
+        residual = self._residual_function(value, active)
+        warm_guess = self._guess(value, active, warm)
+        default_guess = self._guess(value, active, None)
         attempts = [warm_guess]
         if not np.array_equal(warm_guess, default_guess):
             attempts.append(default_guess)
@@ -352,18 +358,20 @@ class EquilibriumSolver:
             return np.array(result.x, dtype=float), values
         return None
 
-    def _saturation_index_from_vector(self, name: str, ph: float, x: np.ndarray) -> float:
+    def _saturation_index_from_vector(
+        self, name: str, value: float, x: np.ndarray
+    ) -> float:
         unknown_count = len(self.unknowns)
-        log_h = -ph * math.log(10.0)
+        log_fixed = -value * math.log(10.0)
         return float(
             self._phase_a[name] @ x[:unknown_count]
-            + self._phase_h[name] * log_h
+            + self._phase_fixed[name] * log_fixed
             - self._phase_log_k[name]
         )
 
     def _solve_point(
         self,
-        ph: float,
+        value: float,
         warm: dict[str, float] | None,
         previous_active: tuple[str, ...],
     ) -> tuple[EquilibriumState, dict[str, float], tuple[str, ...]]:
@@ -393,7 +401,7 @@ class EquilibriumSolver:
                 if active:
                     neighbours.extend(active - {name} for name in active)
                 return None, None, neighbours
-            solution = self._solve_equality(ph, active, warm)
+            solution = self._solve_equality(value, active, warm)
             if solution is None:
                 attempted.append(
                     "no converged equality solution for " + str(sorted(active))
@@ -404,7 +412,8 @@ class EquilibriumSolver:
                 name
                 for name in finite
                 if name not in active
-                and self._saturation_index_from_vector(name, ph, x) > SATURATION_TOLERANCE
+                and self._saturation_index_from_vector(name, value, x)
+                > SATURATION_TOLERANCE
             ]
             unknown_count = len(self.unknowns)
             concentrations = np.exp(x[:unknown_count])
@@ -443,7 +452,7 @@ class EquilibriumSolver:
             feasible, solution, neighbours = inspect(active)
             if feasible is not None and solution is not None:
                 x, values = solution
-                return self._build_state(ph, feasible, x), values, tuple(
+                return self._build_state(value, feasible, x), values, tuple(
                     name for name in finite if name in feasible
                 )
             queue.extend(neighbours)
@@ -457,26 +466,29 @@ class EquilibriumSolver:
                     feasible, solution, _ = inspect(active)
                     if feasible is not None and solution is not None:
                         x, values = solution
-                        return self._build_state(ph, feasible, x), values, tuple(
+                        return self._build_state(value, feasible, x), values, tuple(
                             name for name in finite if name in feasible
                         )
 
         detail = attempted[-1] if attempted else "no phase assemblage was checked"
-        raise RuntimeError(f"No feasible constrained equilibrium at pH {ph}: {detail}")
+        raise RuntimeError(
+            f"No feasible constrained equilibrium at {self.variable_label} "
+            f"{value}: {detail}"
+        )
 
     def _build_state(
-        self, ph: float, active: frozenset[str], x: np.ndarray
+        self, value: float, active: frozenset[str], x: np.ndarray
     ) -> EquilibriumState:
         species = self.equilibrium.species
         phases = self.equilibrium.phases
         unknown_count = len(self.unknowns)
-        log_h = -ph * math.log(10.0)
+        log_fixed = -value * math.log(10.0)
 
         concentrations: dict[str, float] = {}
         for name in species:
-            if name == H_PLUS:
+            if name == self._fixed_species:
                 try:
-                    concentrations[name] = math.exp(log_h)
+                    concentrations[name] = math.exp(log_fixed)
                 except OverflowError:
                     concentrations[name] = math.inf
             elif name in self._unknown_index:
@@ -488,17 +500,17 @@ class EquilibriumSolver:
         possible = set(self._possible)
         for name in phases:
             if name not in self._constraints.finite_phases:
-                saturation_index = self._saturation_index_from_vector(name, ph, x)
+                saturation_index = self._saturation_index_from_vector(name, value, x)
                 phase_states[name] = PhaseState("excess", None, saturation_index)
                 continue
             if name in active:
                 index = self._possible.index(name)
                 amount = float(math.exp(x[unknown_count + index]))
-                saturation_index = self._saturation_index_from_vector(name, ph, x)
+                saturation_index = self._saturation_index_from_vector(name, value, x)
                 phase_states[name] = PhaseState("present", amount, saturation_index)
                 continue
             saturation_index = (
-                self._saturation_index_from_vector(name, ph, x)
+                self._saturation_index_from_vector(name, value, x)
                 if name in possible
                 else None
             )
@@ -509,5 +521,8 @@ class EquilibriumSolver:
             phase_states[name] = PhaseState(status, 0.0, saturation_index)
 
         return EquilibriumState(
-            ph=ph, concentrations=concentrations, phases=phase_states
+            value=value,
+            variable=self.variable_label,
+            concentrations=concentrations,
+            phases=phase_states,
         )

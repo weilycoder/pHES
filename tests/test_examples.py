@@ -60,6 +60,26 @@ class ExampleTests(unittest.TestCase):
             )
             self.assertEqual(state.phases["water"].status, "excess")
 
+    def test_poh_example_matches_ph_example_at_the_same_solution(self):
+        acid = EquilibriumSolver(EquilibriumInput("examples/H2A.json5"))
+        base = EquilibriumSolver(EquilibriumInput("examples/H2A_pOH.json5"))
+        for ph in (2.0, 7.0, 12.0):
+            with self.subTest(ph=ph):
+                ph_state = acid.solve_at(ph)
+                poh_state = base.solve_at(14.0 - ph)
+                self.assertEqual(ph_state.variable, "pH")
+                self.assertEqual(poh_state.variable, "pOH")
+                self.assertEqual(ph_state.value, ph)
+                self.assertEqual(poh_state.value, 14.0 - ph)
+                for name, concentration in ph_state.concentrations.items():
+                    self.assertTrue(
+                        math.isclose(
+                            poh_state.concentrations[name],
+                            concentration,
+                            rel_tol=1e-8,
+                        )
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

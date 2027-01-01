@@ -1,0 +1,30 @@
+{
+  "species": {
+    "H+": { "charge": 1, "components": {} },
+    "OH-": { "charge": -1, "components": {} },
+    "H2A": { "charge": 0, "components": { "A": 1 } },
+    "HA-": { "charge": -1, "components": { "A": 1 } },
+    "A2-": { "charge": -2, "components": { "A": 1 } },
+  },
+  "reactions": {
+    "Ka1": { "k": 4.2e-7, "nu": { "H2A": -1, "H+": 1, "HA-": 1 } },
+    "Ka2": { "k": 5.6e-11, "nu": { "HA-": -1, "H+": 1, "A2-": 1 } },
+  },
+  "phases": {
+    "water": {
+      "k": 1.0e-14,
+      "components": {},
+      "nu": { "water": -1, "H+": 1, "OH-": 1 },
+    },
+  },
+  "initial_amounts": {
+    "H2A": 0.1,
+    "water": "inf",
+  },
+  // OH- is fixed at 10^-pOH; H+ is solved from the water equilibrium.
+  "independent_variable": {
+    "species": "OH-",
+    "label": "pOH",
+    "grid": [0.0, 14.0, 0.1],
+  },
+}

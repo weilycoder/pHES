@@ -2,19 +2,31 @@ import math
 import unittest
 from types import SimpleNamespace
 
+from pHES.grid import IndependentVariable
 from pHES.parser import Phase, Species
 from pHES.solver import EquilibriumSolver
 
 KSP_AGCL = 1.8e-10
 
 
-def equilibrium(species, initial_amounts, phases=None, reactions=None, ph=(7.0, 7.0, 1.0)):
+def equilibrium(
+    species,
+    initial_amounts,
+    phases=None,
+    reactions=None,
+    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+):
+    species = dict(species)
+    if variable.species not in species:
+        species[variable.species] = Species(
+            1 if variable.species == "H+" else 0, {}
+        )
     return SimpleNamespace(
         species=species,
         reactions={} if reactions is None else reactions,
         phases={} if phases is None else phases,
         initial_amounts=initial_amounts,
-        ph=ph,
+        independent_variable=variable,
     )
 
 
@@ -216,7 +228,7 @@ class CoupledPhaseTests(unittest.TestCase):
                     {"Mg(OH)2(s)": -1, "Mg2+": 1, "OH-": 2},
                 ),
             },
-            ph=(8.0, 12.0, 0.5),
+            variable=IndependentVariable("H+", "pH", (8.0, 12.0, 0.5)),
         )
         states = EquilibriumSolver(model).solve()
         for ph in (8.0, 8.5, 9.0):

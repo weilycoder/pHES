@@ -12,24 +12,28 @@ def plot_speciation(
     *,
     ax: Axes | None = None,
     log_scale: bool = True,
+    xlabel: str | None = None,
 ) -> tuple[Figure, Axes]:
     if ax is None:
         figure, ax = plt.subplots(layout="constrained")
     else:
         figure = ax.figure
 
-    ph_values = sorted(results)
-    if ph_values:
-        first = results[ph_values[0]]
+    variable_values = sorted(results)
+    inferred_label = "Independent variable"
+    if variable_values:
+        first = results[variable_values[0]]
+        if isinstance(first, EquilibriumState):
+            inferred_label = first.variable
         concentrations = (
             first.concentrations if isinstance(first, EquilibriumState) else first
         )
         species = list(concentrations)
-        marker = "o" if len(ph_values) == 1 else None
+        marker = "o" if len(variable_values) == 1 else None
         for name in species:
             values = []
-            for ph in ph_values:
-                point = results[ph]
+            for value in variable_values:
+                point = results[value]
                 aqueous = (
                     point.concentrations
                     if isinstance(point, EquilibriumState)
@@ -37,18 +41,18 @@ def plot_speciation(
                 )
                 values.append(aqueous[name])
             ax.plot(
-                ph_values,
+                variable_values,
                 values,
                 label=name,
                 marker=marker,
             )
 
-    ax.set_xlabel("pH")
+    ax.set_xlabel(inferred_label if xlabel is None else xlabel)
     ax.set_ylabel("Concentration")
     if log_scale:
         ax.set_yscale("log")
     ax.grid(True, which="both", alpha=0.3)
-    if ph_values:
+    if variable_values:
         ax.legend()
 
     return figure, ax

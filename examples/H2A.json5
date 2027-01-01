@@ -24,5 +24,9 @@
     "H2A": 0.1,
     "water": "inf",
   },
-  "pH": [0.0, 14.0, 0.1],
+  "independent_variable": {
+    "species": "H+",
+    "label": "pH",
+    "grid": [0.0, 14.0, 0.1],
+  },
 }

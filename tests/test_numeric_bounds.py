@@ -4,26 +4,39 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from pHES.parser import EquilibriumInput, Phase, Reaction, Species, ph_point_count
+from pHES.grid import IndependentVariable, point_count
+from pHES.parser import EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 
-def make_equilibrium(species, reactions, initial_amounts, phases=None, ph=(7.0, 7.0, 1.0)):
+def make_equilibrium(
+    species,
+    reactions,
+    initial_amounts,
+    phases=None,
+    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+):
+    species = dict(species)
+    if variable.species not in species:
+        species[variable.species] = Species(
+            1 if variable.species == "H+" else 0, {}
+        )
     return SimpleNamespace(
         species=species,
         reactions=reactions,
         phases={} if phases is None else phases,
         initial_amounts=initial_amounts,
-        ph=ph,
+        independent_variable=variable,
     )
 
 
 class NumericBoundsTests(unittest.TestCase):
     def parse_with(self, replacement):
         text = (
-            '{"species":{"A":{"charge":0,"components":{"A":1}}},'
+            '{"species":{"A":{"charge":0,"components":{"A":1}},'
+            '"H+":{"charge":1,"components":{}}},'
             '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
-            '"pH":[0.0,14.0,1.0]}'
+            '"independent_variable":{"species":"H+","grid":[0.0,14.0,1.0]}}'
         ).replace(*replacement)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
@@ -32,17 +45,17 @@ class NumericBoundsTests(unittest.TestCase):
 
     def test_sample_limit_is_checked_before_allocating(self):
         with self.assertRaisesRegex(ValueError, "at most 10000 points"):
-            self.parse_with(('"pH":[0.0,14.0,1.0]', '"pH":[0.0,14.0,1e-12]'))
-        self.assertEqual(ph_point_count(0.0, 9999.0, 1.0), 10_000)
+            self.parse_with(('"grid":[0.0,14.0,1.0]', '"grid":[0.0,14.0,1e-12]'))
+        self.assertEqual(point_count(0.0, 9999.0, 1.0), 10_000)
         with self.assertRaisesRegex(ValueError, "at most 10000 points"):
-            ph_point_count(0.0, 10_000.0, 1.0)
+            point_count(0.0, 10_000.0, 1.0)
 
     def test_nonfinite_inputs_are_rejected(self):
         cases = [
             ('"initial_amounts":{"A":1.0}', '"initial_amounts":{"A":NaN}'),
             ('"initial_amounts":{"A":1.0}', '"initial_amounts":{"A":Infinity}'),
-            ('"pH":[0.0,14.0,1.0]', '"pH":[0.0,14.0,NaN]'),
-            ('"pH":[0.0,14.0,1.0]', '"pH":[0.0,Infinity,1.0]'),
+            ('"grid":[0.0,14.0,1.0]', '"grid":[0.0,14.0,NaN]'),
+            ('"grid":[0.0,14.0,1.0]', '"grid":[0.0,Infinity,1.0]'),
             ('"reactions":{}', '"reactions":{"K":{"k":NaN,"nu":{"A":1}}}'),
         ]
         for old, new in cases:
@@ -59,7 +72,11 @@ class NumericBoundsTests(unittest.TestCase):
                 )
                 concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
                 self.assertTrue(
-                    math.isclose(sum(concentrations.values()), total, rel_tol=1e-12)
+                    math.isclose(
+                        concentrations["A"] + concentrations["B"],
+                        total,
+                        rel_tol=1e-12,
+                    )
                 )
                 self.assertTrue(
                     math.isclose(concentrations["A"], total / 2, rel_tol=1e-12)
@@ -72,7 +89,11 @@ class NumericBoundsTests(unittest.TestCase):
             {"A": 1e50},
         )
         concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
-        self.assertTrue(math.isclose(sum(concentrations.values()), 1e50, rel_tol=1e-12))
+        self.assertTrue(
+            math.isclose(
+                concentrations["A"] + concentrations["B"], 1e50, rel_tol=1e-12
+            )
+        )
         self.assertTrue(
             math.isclose(
                 math.log(concentrations["B"]) - math.log(concentrations["A"]),

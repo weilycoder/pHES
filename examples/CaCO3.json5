@@ -31,5 +31,9 @@
     "CaCO3(s)": 0.01,
     "water": "inf",
   },
-  "pH": [4.0, 10.0, 0.1],
+  "independent_variable": {
+    "species": "H+",
+    "label": "pH",
+    "grid": [4.0, 10.0, 0.1],
+  },
 }

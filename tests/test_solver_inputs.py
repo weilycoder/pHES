@@ -7,17 +7,29 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pHES.__main__ import main
+from pHES.grid import IndependentVariable
 from pHES.parser import Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 
-def model(species, reactions=None, phases=None, initial_amounts=None, ph=(7.0, 7.0, 1.0)):
+def model(
+    species,
+    reactions=None,
+    phases=None,
+    initial_amounts=None,
+    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+):
+    species = dict(species)
+    if variable.species not in species:
+        species[variable.species] = Species(
+            1 if variable.species == "H+" else 0, {}
+        )
     return SimpleNamespace(
         species=species,
         reactions={} if reactions is None else reactions,
         phases={} if phases is None else phases,
         initial_amounts={} if initial_amounts is None else initial_amounts,
-        ph=ph,
+        independent_variable=variable,
     )
 
 
@@ -34,10 +46,10 @@ class SolverInputTests(unittest.TestCase):
             {"A": Species(0, {"A": 1}), "B": Species(0, {"B": 1})},
             initial_amounts={"A": 0.0},
         )
-        self.assertEqual(
-            EquilibriumSolver(equilibrium).solve_at(7.0).concentrations,
-            {"A": 0.0, "B": 0.0},
-        )
+        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        self.assertEqual(concentrations["A"], 0.0)
+        self.assertEqual(concentrations["B"], 0.0)
+        self.assertAlmostEqual(concentrations["H+"], 1e-7, places=15)
 
     def test_underdetermined_species_are_rejected_before_solving(self):
         equilibrium = model(
@@ -166,8 +178,10 @@ class SolverInputTests(unittest.TestCase):
             path = Path(directory) / "underdetermined.json5"
             path.write_text(
                 '{"species":{"A":{"charge":0,"components":{"A":1}},'
-                '"B":{"charge":0,"components":{"A":1}}},"reactions":{},'
-                '"phases":{},"initial_amounts":{"A":0.1},"pH":[7.0,7.0,1.0]}',
+                '"B":{"charge":0,"components":{"A":1}},'
+                '"H+":{"charge":1,"components":{}}},"reactions":{},'
+                '"phases":{},"initial_amounts":{"A":0.1},'
+                '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}',
                 encoding="utf-8",
             )
             self.assert_cli_error(path, "Insufficient independent equilibrium constraints")

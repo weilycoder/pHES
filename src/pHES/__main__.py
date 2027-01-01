@@ -12,7 +12,7 @@ from pHES.visualizer import plot_speciation
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pHES",
-        description="Simulate and plot pH-dependent chemical equilibria.",
+        description="Simulate and plot chemical equilibria over a configured independent variable.",
     )
     parser.add_argument("input_file", type=Path, metavar="FILE", help="input file")
     return parser

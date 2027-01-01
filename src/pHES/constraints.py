@@ -40,6 +40,7 @@ def validate_constraints(
     reactions: dict[str, Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
+    fixed_species: str | None = None,
 ) -> EquilibriumConstraints:
     """Check structural validity and compute inventories and open directions.
 
@@ -51,6 +52,16 @@ def validate_constraints(
         raise ValueError(
             "Names cannot be both species and phases: " + ", ".join(sorted(collisions))
         )
+    if fixed_species is not None:
+        if fixed_species not in species:
+            raise ValueError(
+                f"Independent variable species is not declared: {fixed_species!r}"
+            )
+        if species[fixed_species].components:
+            raise ValueError(
+                "Independent variable species cannot contain components: "
+                f"{fixed_species!r}"
+            )
 
     components: dict[str, None] = {}
     for record in (*species.values(), *phases.values()):
@@ -61,7 +72,7 @@ def validate_constraints(
 
     for name, record in species.items():
         if name == H_PLUS and record.components:
-            raise ValueError("The fixed H+ species cannot contain components")
+            raise ValueError("H+ cannot contain components")
 
     for name, reaction in reactions.items():
         bad_phases = set(reaction.nu) & set(phases)
@@ -177,7 +188,7 @@ def validate_constraints(
     zero_species = frozenset(
         name
         for name, record in species.items()
-        if name != H_PLUS
+        if name != fixed_species
         and any(component in unavailable for component in record.components)
     )
 
@@ -213,7 +224,7 @@ def validate_constraints(
     unknown_species = tuple(
         name
         for name in species
-        if name != H_PLUS and name not in zero_species
+        if name != fixed_species and name not in zero_species
     )
 
     if component_count == 0:
