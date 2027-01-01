@@ -1,0 +1,62 @@
+{
+  species: {
+    "H⁺": { charge: 1, components: {} },
+    "OH⁻": { charge: -1, components: {} },
+    "NH₃": { charge: 0, components: { N: 1 } },
+    "NH₄⁺": { charge: 1, components: { N: 1 } },
+    "Ag⁺": { charge: 1, components: { Ag: 1 } },
+    "Ag(NH₃)₂⁺": { charge: 1, components: { Ag: 1, N: 2 } },
+    "Cl⁻": { charge: -1, components: { Cl: 1 } },
+  },
+  reactions: {
+    // NH₄⁺ ⇌ NH₃ + H⁺，Ka = 5.6e-10
+    NH4_Ka: {
+      k: 5.6e-10,
+      nu: { "NH₄⁺": -1, "H⁺": 1, "NH₃": 1 },
+    },
+
+    // Ag⁺ + 2 NH₃ ⇌ Ag(NH₃)₂⁺，β₂ = 1.7e7
+    Ag_NH3_beta2: {
+      k: 1.7e7,
+      nu: { "Ag⁺": -1, "NH₃": -2, "Ag(NH₃)₂⁺": 1 },
+    },
+  },
+  phases: {
+    // AgCl(s) ⇌ Ag⁺ + Cl⁻，Ksp = 1.8e-10
+    "AgCl(s)": {
+      k: 1.8e-10,
+      components: { Ag: 1, Cl: 1 },
+      nu: { "AgCl(s)": -1, "Ag⁺": 1, "Cl⁻": 1 },
+    },
+
+    // AgOH(s) ⇌ Ag⁺ + OH⁻，Ksp = 2.0e-8
+    "AgOH(s)": {
+      k: 2.0e-8,
+      components: { Ag: 1 },
+      nu: { "AgOH(s)": -1, "Ag⁺": 1, "OH⁻": 1 },
+    },
+
+    water: {
+      k: 1.0e-14,
+      components: {},
+      nu: { water: -1, "H⁺": 1, "OH⁻": 1 },
+    },
+  },
+  initial_amounts: {
+    "NH₃": 1.0,
+
+    "Ag⁺": 0.01,
+    "Cl⁻": 0.01,
+
+    "AgCl(s)": 0.0,
+    "AgOH(s)": 0.0,
+
+    water: "inf",
+  },
+  display_species: ["NH₃", "NH₄⁺", "Ag⁺", "Ag(NH₃)₂⁺"],
+  independent_variable: {
+    species: "H⁺",
+    label: "pH",
+    grid: [6.0, 14.0, 0.1],
+  },
+}
