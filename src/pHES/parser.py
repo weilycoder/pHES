@@ -29,27 +29,50 @@ class EquilibriumInput:
         if legacy:
             raise ValueError(
                 f"Legacy fields {', '.join(legacy)} are no longer supported; "
-                "use initial_amounts and explicit phases, including a solvent phase for water"
+                "use initial_amounts and explicit phases, including an excess phase for water"
             )
 
-        self.species: dict[str, Species] = {
-            require_type(k, str, "species name"): Species(
-                **require_type(v, dict, "species definition")
-            )
-            for k, v in require_type(data.pop("species"), dict, "species").items()
-        }
-        self.reactions: dict[str, Reaction] = {
-            require_type(k, str, "reaction name"): Reaction(
-                **require_type(v, dict, "reaction definition")
-            )
-            for k, v in require_type(data.pop("reactions"), dict, "reactions").items()
-        }
-        self.phases: dict[str, Phase] = {
-            require_type(k, str, "phase name"): Phase(
-                **require_type(v, dict, "phase definition")
-            )
-            for k, v in require_type(data.pop("phases"), dict, "phases").items()
-        }
+        self.species: dict[str, Species] = {}
+        for name, value in require_type(
+            data.pop("species"), dict, "species"
+        ).items():
+            require_type(name, str, "species name")
+            definition = require_type(value, dict, "species definition")
+            unexpected = set(definition) - {"charge"}
+            if unexpected:
+                raise ValueError(
+                    "Unexpected keys in species definition: "
+                    + ", ".join(sorted(unexpected))
+                )
+            self.species[name] = Species(**definition)
+
+        self.reactions: dict[str, Reaction] = {}
+        for name, value in require_type(
+            data.pop("reactions"), dict, "reactions"
+        ).items():
+            require_type(name, str, "reaction name")
+            definition = require_type(value, dict, "reaction definition")
+            unexpected = set(definition) - {"k", "nu"}
+            if unexpected:
+                raise ValueError(
+                    "Unexpected keys in reaction definition: "
+                    + ", ".join(sorted(unexpected))
+                )
+            self.reactions[name] = Reaction(**definition)
+
+        self.phases: dict[str, Phase] = {}
+        for name, value in require_type(
+            data.pop("phases"), dict, "phases"
+        ).items():
+            require_type(name, str, "phase name")
+            definition = require_type(value, dict, "phase definition")
+            unexpected = set(definition) - {"k", "nu"}
+            if unexpected:
+                raise ValueError(
+                    "Unexpected keys in phase definition: "
+                    + ", ".join(sorted(unexpected))
+                )
+            self.phases[name] = Phase(**definition)
         collisions = set(self.species) & set(self.phases)
         if collisions:
             raise ValueError(
@@ -81,10 +104,6 @@ class EquilibriumInput:
                     raise ValueError(
                         "Initial amounts must be finite and non-negative floats, or \"inf\" for a phase"
                     )
-                if name in self.species and not self.species[name].components:
-                    raise ValueError(
-                        f"Species without components cannot have an initial amount: {name!r}"
-                    )
                 amount = value
             self.initial_amounts[name] = amount
 
@@ -97,13 +116,6 @@ class EquilibriumInput:
             raise ValueError(
                 "Missing initial amounts for phases: " + ", ".join(missing)
             )
-
-        solvent = [name for name, phase in self.phases.items() if not phase.components]
-        if len(solvent) > 1:
-            raise ValueError("At most one solvent phase (empty components) is supported")
-        for name in solvent:
-            if self.initial_amounts[name] != math.inf:
-                raise ValueError(f"Solvent phase {name!r} must have infinite initial amount")
 
         if "independent_variable" not in data:
             unexpected = ", ".join(sorted(data))
@@ -128,10 +140,6 @@ class EquilibriumInput:
         if species not in self.species:
             raise ValueError(
                 f"Independent variable species is not declared: {species!r}"
-            )
-        if self.species[species].components:
-            raise ValueError(
-                f"Independent variable species cannot contain components: {species!r}"
             )
         label = require_type(
             raw_variable.pop("label", default_variable_label(species)),

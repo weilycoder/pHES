@@ -13,7 +13,7 @@ class ExampleTests(unittest.TestCase):
         )
 
     def test_water_acid_example(self):
-        state = EquilibriumSolver(EquilibriumInput("examples/H₂A.json5")).solve_at(7.0)
+        state = EquilibriumSolver(EquilibriumInput("examples/H2A.json5")).solve_at(7.0)
         self.assertEqual(state.phases["water"].status, "excess")
         self.assertAlmostEqual(state.concentrations["H⁺"], 1e-7, places=15)
         self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-7, places=15)
@@ -67,7 +67,7 @@ class ExampleTests(unittest.TestCase):
             self.assertEqual(state.phases["water"].status, "excess")
 
     def test_poh_example_matches_ph_example_at_the_same_solution(self):
-        acid = EquilibriumSolver(EquilibriumInput("examples/H₂A.json5"))
+        acid = EquilibriumSolver(EquilibriumInput("examples/H2A.json5"))
         base = EquilibriumSolver(EquilibriumInput("examples/H2A_pOH.json5"))
         for ph in (2.0, 7.0, 12.0):
             with self.subTest(ph=ph):

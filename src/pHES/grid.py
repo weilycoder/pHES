@@ -8,7 +8,7 @@ MAX_VARIABLE_POINTS = 10_000
 
 @dataclass(frozen=True)
 class IndependentVariable:
-    """The negative base-10 log of one component-free species concentration."""
+    """The negative base-10 log of one declared species concentration."""
 
     species: str
     label: str

@@ -19,7 +19,7 @@ def make_equilibrium(
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(
-            1 if variable.species == "H⁺" else 0, {}
+            1 if variable.species == "H⁺" else 0
         )
     return SimpleNamespace(
         species=species,
@@ -33,8 +33,8 @@ def make_equilibrium(
 class NumericBoundsTests(unittest.TestCase):
     def parse_with(self, replacement):
         text = (
-            '{"species":{"A":{"charge":0,"components":{"A":1}},'
-            '"H⁺":{"charge":1,"components":{}}},'
+            '{"species":{"A":{"charge":0},'
+            '"H⁺":{"charge":1}},'
             '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
             '"independent_variable":{"species":"H⁺","grid":[0.0,14.0,1.0]}}'
         ).replace(*replacement)
@@ -66,7 +66,7 @@ class NumericBoundsTests(unittest.TestCase):
         for total in (1e50, 1e-50, 1e100, 1e-100):
             with self.subTest(total=total):
                 equilibrium = make_equilibrium(
-                    {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
+                    {"A": Species(0), "B": Species(0)},
                     {"K": Reaction(1.0, {"A": -1, "B": 1})},
                     {"A": total},
                 )
@@ -84,7 +84,7 @@ class NumericBoundsTests(unittest.TestCase):
 
     def test_coupled_extreme_species(self):
         equilibrium = make_equilibrium(
-            {"A": Species(0, {"A": 1}), "B": Species(0, {"A": 1})},
+            {"A": Species(0), "B": Species(0)},
             {"K": Reaction(1e-100, {"A": -1, "B": 1})},
             {"A": 1e50},
         )
@@ -105,12 +105,11 @@ class NumericBoundsTests(unittest.TestCase):
     def test_finite_phase_extreme_inventory_and_solubility(self):
         phase = Phase(
             1.8e-20,
-            {"Ag": 1, "Cl": 1},
             {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1},
         )
         species = {
-            "Ag+": Species(1, {"Ag": 1}),
-            "Cl-": Species(-1, {"Cl": 1}),
+            "Ag+": Species(1),
+            "Cl-": Species(-1),
         }
         for total in (1e30, 1e-30):
             with self.subTest(total=total):
@@ -143,12 +142,12 @@ class NumericBoundsTests(unittest.TestCase):
 
     def test_excess_phase_without_finite_inventory_at_extreme_constants(self):
         species = {
-            "Ag+": Species(1, {"Ag": 1}),
-            "Cl-": Species(-1, {"Cl": 1}),
+            "Ag+": Species(1),
+            "Cl-": Species(-1),
         }
         for k in (1e-100, 1.8e-10, 1e100):
             with self.subTest(k=k):
-                phase = Phase(k, {"Ag": 1, "Cl": 1}, {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1})
+                phase = Phase(k, {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1})
                 equilibrium = make_equilibrium(
                     species, {}, {"AgCl(s)": float("inf")}, {"AgCl(s)": phase}
                 )

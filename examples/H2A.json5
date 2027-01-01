@@ -1,10 +1,10 @@
 {
   "species": {
-    "H⁺": { "charge": 1, "components": {} },
-    "OH⁻": { "charge": -1, "components": {} },
-    "H₂A": { "charge": 0, "components": { "A": 1 } },
-    "HA⁻": { "charge": -1, "components": { "A": 1 } },
-    "A²⁻": { "charge": -2, "components": { "A": 1 } },
+    "H⁺": { "charge": 1 },
+    "OH⁻": { "charge": -1 },
+    "H₂A": { "charge": 0 },
+    "HA⁻": { "charge": -1 },
+    "A²⁻": { "charge": -2 },
   },
   "reactions": {
     // H₂A ⇌ H⁺ + HA⁻
@@ -13,10 +13,9 @@
     "Ka2": { "k": 5.6e-11, "nu": { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
   },
   "phases": {
-    // Water is an always-present solvent phase. Its reaction constant replaces Kw.
+    // Water is an always-present excess phase. Its reaction constant replaces Kw.
     "water": {
       "k": 1.0e-14,
-      "components": {},
       "nu": { "water": -1, "H⁺": 1, "OH⁻": 1 },
     },
   },

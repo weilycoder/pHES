@@ -19,7 +19,7 @@ def equilibrium(
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(
-            1 if variable.species == "H⁺" else 0, {}
+            1 if variable.species == "H⁺" else 0
         )
     return SimpleNamespace(
         species=species,
@@ -32,15 +32,14 @@ def equilibrium(
 
 def silver_chloride_species():
     return {
-        "Ag+": Species(1, {"Ag": 1}),
-        "Cl-": Species(-1, {"Cl": 1}),
+        "Ag+": Species(1),
+        "Cl-": Species(-1),
     }
 
 
 def silver_chloride_phase(k=KSP_AGCL):
     return Phase(
         k,
-        {"Ag": 1, "Cl": 1},
         {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1},
     )
 
@@ -142,9 +141,9 @@ class FinitePhaseTests(unittest.TestCase):
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "absent")
         self.assertEqual(phase.amount, 0.0)
-        self.assertIsNone(phase.saturation_index)
-        self.assertEqual(state.concentrations["Ag+"], 0.0)
-        self.assertEqual(state.concentrations["Cl-"], 0.0)
+        self.assertLess(phase.saturation_index, -100.0)
+        self.assertLess(state.concentrations["Ag+"], 1e-100)
+        self.assertLess(state.concentrations["Cl-"], 1e-100)
 
 
 class ExcessPhaseTests(unittest.TestCase):
@@ -208,9 +207,9 @@ class CoupledPhaseTests(unittest.TestCase):
     def test_ph_driven_exhaustion_and_reactivation(self):
         model = equilibrium(
             {
-                "H⁺": Species(1, {}),
-                "OH⁻": Species(-1, {}),
-                "Mg2+": Species(2, {"Mg": 1}),
+                "H⁺": Species(1),
+                "OH⁻": Species(-1),
+                "Mg2+": Species(2),
             },
             {
                 "water": float("inf"),
@@ -219,12 +218,10 @@ class CoupledPhaseTests(unittest.TestCase):
             {
                 "water": Phase(
                     1e-14,
-                    {},
                     {"water": -1, "H⁺": 1, "OH⁻": 1},
                 ),
                 "Mg(OH)2(s)": Phase(
                     1e-11,
-                    {"Mg": 1},
                     {"Mg(OH)2(s)": -1, "Mg2+": 1, "OH⁻": 2},
                 ),
             },
@@ -268,9 +265,9 @@ class CoupledPhaseTests(unittest.TestCase):
     def test_two_finite_phases_share_a_metal(self):
         model = equilibrium(
             {
-                "Ag+": Species(1, {"Ag": 1}),
-                "Cl-": Species(-1, {"Cl": 1}),
-                "Br-": Species(-1, {"Br": 1}),
+                "Ag+": Species(1),
+                "Cl-": Species(-1),
+                "Br-": Species(-1),
             },
             {
                 "Ag+": 0.03,
@@ -283,7 +280,6 @@ class CoupledPhaseTests(unittest.TestCase):
                 "AgCl(s)": silver_chloride_phase(),
                 "AgBr(s)": Phase(
                     5e-13,
-                    {"Ag": 1, "Br": 1},
                     {"AgBr(s)": -1, "Ag+": 1, "Br-": 1},
                 ),
             },
@@ -313,16 +309,15 @@ class CoupledPhaseTests(unittest.TestCase):
     def test_initially_empty_phases_that_are_undersaturated_stay_absent(self):
         model = equilibrium(
             {
-                "Ag+": Species(1, {"Ag": 1}),
-                "Cl-": Species(-1, {"Cl": 1}),
-                "Br-": Species(-1, {"Br": 1}),
+                "Ag+": Species(1),
+                "Cl-": Species(-1),
+                "Br-": Species(-1),
             },
             {"Ag+": 0.01, "Cl-": 0.01, "Br-": 0.000000001},
             {
                 "AgCl(s)": silver_chloride_phase(),
                 "AgBr(s)": Phase(
                     5e-13,
-                    {"Ag": 1, "Br": 1},
                     {"AgBr(s)": -1, "Ag+": 1, "Br-": 1},
                 ),
             },

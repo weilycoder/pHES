@@ -1,12 +1,12 @@
 {
   "species": {
-    "H⁺": { "charge": 1, "components": {} },
-    "OH⁻": { "charge": -1, "components": {} },
-    "Ca²⁺": { "charge": 2, "components": { "Ca": 1 } },
+    "H⁺": { "charge": 1 },
+    "OH⁻": { "charge": -1 },
+    "Ca²⁺": { "charge": 2 },
     // H₂CO₃ represents the neutral dissolved carbonic acid / CO2(aq) pool.
-    "H₂CO₃": { "charge": 0, "components": { "C": 1 } },
-    "HCO₃⁻": { "charge": -1, "components": { "C": 1 } },
-    "CO₃²⁻": { "charge": -2, "components": { "C": 1 } },
+    "H₂CO₃": { "charge": 0 },
+    "HCO₃⁻": { "charge": -1 },
+    "CO₃²⁻": { "charge": -2 },
   },
   "reactions": {
     "Ka1": { "k": 4.3e-7, "nu": { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
@@ -17,12 +17,10 @@
     // at higher pH part of the finite initial solid remains.
     "CaCO3(s)": {
       "k": 3.3e-9,
-      "components": { "Ca": 1, "C": 1 },
       "nu": { "CaCO3(s)": -1, "Ca²⁺": 1, "CO₃²⁻": 1 },
     },
     "water": {
       "k": 1.0e-14,
-      "components": {},
       "nu": { "water": -1, "H⁺": 1, "OH⁻": 1 },
     },
   },

@@ -1,4 +1,4 @@
-"""Solve aqueous equilibria with finite pure phases, reservoirs, and solvent ionization."""
+"""Solve aqueous equilibria with finite pure phases and excess-phase reservoirs."""
 
 import itertools
 import math
@@ -19,6 +19,8 @@ ACCEPTANCE_TOLERANCE = 1e-8
 SATURATION_TOLERANCE = 1e-8
 PHASE_AMOUNT_RELATIVE_TOLERANCE = 1e-10
 EXHAUSTIVE_ACTIVE_SET_LIMIT = 10
+ZERO_INVENTORY_SCALE = 1e-150
+ZERO_MATERIAL_GUESS = -400.0
 
 
 @dataclass(frozen=True)
@@ -33,7 +35,7 @@ class PhaseState:
 
     status: Literal["present", "exhausted", "absent", "excess"]
     amount: float | None
-    saturation_index: float | None
+    saturation_index: float
 
 
 @dataclass(frozen=True)
@@ -61,16 +63,10 @@ class EquilibriumSolver:
         )
         self.unknowns = list(self._constraints.unknown_species)
         self._unknown_index = {name: i for i, name in enumerate(self.unknowns)}
-        self._component_index = {
-            name: i for i, name in enumerate(self._constraints.components)
-        }
-        self._possible = list(self._constraints.possible_finite_phases)
-        self._always_saturated = [
-            *self._constraints.excess_phases,
-            *self._constraints.solvent_phases,
-        ]
+        self._possible = list(self._constraints.finite_phases)
+        self._always_saturated = list(self._constraints.excess_phases)
         self._inventory = self._constraints.inventory
-        self._nullspace = self._constraints.nullspace
+        self._inventory_scale = self._constraints.inventory_scale
         self._build_arrays()
 
         finite_count = len(self._possible)
@@ -93,15 +89,13 @@ class EquilibriumSolver:
         species = self.equilibrium.species
         reactions = self.equilibrium.reactions
         phases = self.equilibrium.phases
-        component_count = len(self._constraints.components)
+        conservation_count = self._inventory.shape[0]
         unknown_count = len(self.unknowns)
 
-        self._species_formula = np.zeros(
-            (unknown_count, component_count), dtype=float
-        )
-        for row, name in enumerate(self.unknowns):
-            for component, count in species[name].components.items():
-                self._species_formula[row, self._component_index[component]] = count
+        species_index = {name: i for i, name in enumerate(species)}
+        self._species_formula = self._constraints.species_formula[
+            [species_index[name] for name in self.unknowns]
+        ]
 
         reaction_items = list(reactions.items())
         self._reaction_a = np.zeros((len(reaction_items), unknown_count), dtype=float)
@@ -118,9 +112,10 @@ class EquilibriumSolver:
         self._phase_a: dict[str, np.ndarray] = {}
         self._phase_fixed: dict[str, float] = {}
         self._phase_log_k: dict[str, float] = {}
-        self._phase_formula = np.zeros(
-            (len(self._possible), component_count), dtype=float
-        )
+        phase_index = {name: i for i, name in enumerate(phases)}
+        self._phase_formula = self._constraints.phase_formula[
+            [phase_index[name] for name in self._possible]
+        ]
         for name, phase in phases.items():
             coefficients = np.zeros(unknown_count, dtype=float)
             for participant, coefficient in phase.nu.items():
@@ -133,10 +128,6 @@ class EquilibriumSolver:
             self._phase_a[name] = coefficients
             self._phase_fixed.setdefault(name, 0.0)
             self._phase_log_k[name] = math.log(phase.k)
-
-        for row, name in enumerate(self._possible):
-            for component, count in phases[name].components.items():
-                self._phase_formula[row, self._component_index[component]] = count
 
     def _structural_matrix(self, active: frozenset[str]) -> np.ndarray:
         """Jacobian pattern with respect to log concentrations and phase amounts."""
@@ -155,14 +146,12 @@ class EquilibriumSolver:
         for offset, name in enumerate(saturated, start=len(self.equilibrium.reactions)):
             top[offset, :unknown_count] = self._phase_a[name]
 
-        balance_rows = self._nullspace.shape[1]
+        balance_rows = self._inventory.shape[0]
         bottom = np.zeros((balance_rows, unknown_count + phase_count))
-        bottom[:, :unknown_count] = self._nullspace.T @ self._species_formula.T
+        bottom[:, :unknown_count] = self._species_formula.T
         for index, name in enumerate(active_names):
             row = self._possible.index(name)
-            bottom[:, unknown_count + index] = (
-                self._nullspace.T @ self._phase_formula[row]
-            )
+            bottom[:, unknown_count + index] = self._phase_formula[row]
         return np.vstack((top, bottom))
 
     def _is_structurally_sufficient(self, active: frozenset[str]) -> bool:
@@ -203,29 +192,40 @@ class EquilibriumSolver:
             results[value] = state
         return results
 
+    def _initial_log_guess(
+        self, formula_row: np.ndarray, initial_amount: float
+    ) -> float:
+        candidates: list[float] = []
+        if math.isfinite(initial_amount) and initial_amount > 0:
+            candidates.append(math.log(initial_amount))
+        for coefficient, scale in zip(formula_row, self._inventory_scale):
+            if abs(coefficient) > 1e-12 and scale > 0:
+                candidates.append(math.log(scale / abs(coefficient)))
+        if candidates:
+            return min(candidates)
+        if np.any(np.abs(formula_row) > 1e-12):
+            return ZERO_MATERIAL_GUESS
+        return -20.0
+
     def _default_guess(self, value: float, active: frozenset[str]) -> np.ndarray:
         values: list[float] = []
-        for name in self.unknowns:
-            scales = [
-                self._inventory[self._component_index[component]] / count
-                for component, count in self.equilibrium.species[name].components.items()
-                if self._inventory[self._component_index[component]] > 0
-            ]
-            value = math.log(min(scales)) if scales else -20.0
+        for index, name in enumerate(self.unknowns):
+            initial_amount = self.equilibrium.initial_amounts.get(name, 0.0)
+            value = self._initial_log_guess(
+                self._species_formula[index], initial_amount
+            )
             if not MIN_LOG_CONCENTRATION < value < MAX_LOG_CONCENTRATION:
                 raise ValueError(
                     f"Initial concentration for {name!r} is outside solver range"
                 )
             values.append(value)
-        for name in self._possible:
+        for index, name in enumerate(self._possible):
             if name not in active:
                 continue
-            scales = [
-                self._inventory[self._component_index[component]] / count
-                for component, count in self.equilibrium.phases[name].components.items()
-                if count > 0 and self._inventory[self._component_index[component]] > 0
-            ]
-            value = math.log(min(scales)) if scales else -20.0
+            initial_amount = self.equilibrium.initial_amounts.get(name, 0.0)
+            value = self._initial_log_guess(
+                self._phase_formula[index], initial_amount
+            )
             if not MIN_LOG_CONCENTRATION < value < MAX_LOG_CONCENTRATION:
                 raise ValueError(f"Initial amount for phase {name!r} is outside solver range")
             values.append(value)
@@ -259,10 +259,10 @@ class EquilibriumSolver:
                 [self._possible.index(name) for name in active_names]
             ]
             if active_names
-            else np.zeros((0, len(self._constraints.components)))
+            else np.zeros((0, self._inventory.shape[0]))
         )
-        column_norms = np.abs(self._nullspace.T)
-        fixed_scales = column_norms @ np.abs(self._inventory)
+        fixed_scales = self._inventory_scale
+        fixed = fixed_scales > 0
 
         def residual(x: np.ndarray) -> np.ndarray:
             log_concentrations = x[:unknown_count]
@@ -285,22 +285,21 @@ class EquilibriumSolver:
             phase_material = (
                 formula.T @ amounts
                 if active_names
-                else np.zeros(len(self._constraints.components))
+                else np.zeros(self._inventory.shape[0])
             )
-            numerator = self._nullspace.T @ (
-                aqueous_material + phase_material - self._inventory
-            )
-            terms = column_norms @ (
-                np.abs(self._inventory) + aqueous_material + phase_material
+            numerator = aqueous_material + phase_material - self._inventory
+            terms = (
+                np.abs(self._species_formula).T @ concentrations
+                + np.abs(formula).T @ amounts
             )
             # Fixed inventory scales avoid a vanishing gradient when a large
-            # finite amount collapses towards zero. Zero-inventory directions
-            # have no such amount; their residual is scaled by present terms.
-            fixed = fixed_scales > 0
+            # finite amount collapses towards zero. Directions without any
+            # finite material use their present material terms plus a small
+            # floor, allowing zero-concentration limits without pruning.
             balance_terms = np.empty_like(numerator)
             balance_terms[fixed] = numerator[fixed] / fixed_scales[fixed]
-            balance_terms[~fixed] = numerator[~fixed] / np.maximum(
-                terms[~fixed], np.finfo(float).tiny
+            balance_terms[~fixed] = numerator[~fixed] / (
+                terms[~fixed] + ZERO_INVENTORY_SCALE
             )
             return np.concatenate(
                 (reaction_terms - self._reaction_log_k, saturation_terms, balance_terms)
@@ -323,15 +322,24 @@ class EquilibriumSolver:
         for initial in attempts:
             if not np.all(np.isfinite(residual(initial))):
                 continue
+            if initial.size == 0:
+                final_residual = residual(initial)
+                if (
+                    np.all(np.isfinite(final_residual))
+                    and float(np.max(np.abs(final_residual), initial=0.0))
+                    <= ACCEPTANCE_TOLERANCE
+                ):
+                    return np.array([], dtype=float), {}
+                continue
             try:
                 result = least_squares(
                     residual,
                     initial,
                     method="trf",
                     bounds=(MIN_LOG_CONCENTRATION, MAX_LOG_CONCENTRATION),
-                    xtol=1e-12,
-                    ftol=1e-12,
-                    gtol=1e-12,
+                    xtol=1e-15,
+                    ftol=1e-15,
+                    gtol=1e-15,
                     max_nfev=4000,
                 )
             except (ValueError, np.linalg.LinAlgError):
@@ -497,23 +505,16 @@ class EquilibriumSolver:
                 concentrations[name] = 0.0
 
         phase_states: dict[str, PhaseState] = {}
-        possible = set(self._possible)
         for name in phases:
-            if name not in self._constraints.finite_phases:
-                saturation_index = self._saturation_index_from_vector(name, value, x)
+            saturation_index = self._saturation_index_from_vector(name, value, x)
+            if name in self._constraints.excess_phases:
                 phase_states[name] = PhaseState("excess", None, saturation_index)
                 continue
             if name in active:
                 index = self._possible.index(name)
                 amount = float(math.exp(x[unknown_count + index]))
-                saturation_index = self._saturation_index_from_vector(name, value, x)
                 phase_states[name] = PhaseState("present", amount, saturation_index)
                 continue
-            saturation_index = (
-                self._saturation_index_from_vector(name, value, x)
-                if name in possible
-                else None
-            )
             initial = self.equilibrium.initial_amounts[name]
             status: Literal["absent", "exhausted"] = (
                 "exhausted" if initial > 0 else "absent"

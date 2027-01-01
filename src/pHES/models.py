@@ -24,21 +24,6 @@ def require_finite_positive(value: float, label: str) -> float:
     return value
 
 
-def _component_counts(components: dict[str, int]) -> dict[str, int]:
-    return {
-        require_type(k, str, "component name"): _require_count(v, "component count")
-        for k, v in require_type(components, dict, "components").items()
-        if v != 0
-    }
-
-
-def _require_count(value: int, label: str) -> int:
-    count = require_type(value, int, label)
-    if count < 0:
-        raise ValueError(f"{label} must be non-negative")
-    return count
-
-
 def _stoichiometry(nu: dict[str, int]) -> dict[str, int]:
     return {
         require_type(k, str, "species name"): require_type(
@@ -49,22 +34,11 @@ def _stoichiometry(nu: dict[str, int]) -> dict[str, int]:
     }
 
 
-def _forbid_ion_components(components: dict[str, int]) -> None:
-    if "H⁺" in components:
-        raise ValueError("Species and phases cannot contain H⁺ as a component")
-    if "OH⁻" in components:
-        raise ValueError("Species and phases cannot contain OH⁻ as a component")
-
-
 class Species:
-    def __init__(self, charge: int, components: dict[str, int]):
-        self.charge = require_type(charge, int, "charge")
-        self.components = _component_counts(components)
-        _forbid_ion_components(self.components)
+    """An aqueous species. Charge is validated but not used by the solver."""
 
-    @property
-    def composition(self) -> set[str]:
-        return set(self.components)
+    def __init__(self, charge: int):
+        self.charge = require_type(charge, int, "charge")
 
 
 class Reaction:
@@ -81,17 +55,11 @@ class Reaction:
 
 
 class Phase:
-    """A pure phase with unit activity and one dissolution reaction.
+    """A pure phase with unit activity and one dissolution reaction."""
 
-    An empty formula denotes the solvent. Solvent phases do not participate in
-    component inventories and have no material mass balances.
-    """
-
-    def __init__(self, k: float, components: dict[str, int], nu: dict[str, int]):
+    def __init__(self, k: float, nu: dict[str, int]):
         self.k = require_finite_positive(
             require_type(k, float, "phase equilibrium constant"),
             "Phase equilibrium constant",
         )
-        self.components = _component_counts(components)
-        _forbid_ion_components(self.components)
         self.nu = _stoichiometry(nu)
