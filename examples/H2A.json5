@@ -24,6 +24,8 @@
     "water": "inf",
   },
   "display_species": ["H₂A", "HA⁻", "A²⁻"],
+  // Also solve the closed system with no added acid or base and mark its pH.
+  "mark-initial": true,
   "independent_variable": {
     "species": "H⁺",
     "label": "pH",

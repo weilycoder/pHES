@@ -257,7 +257,8 @@ def validate_charge_balance_constraints(
     so its formula direction remains in the material balances; only excess phases
     open formula directions. Charge consistency is then checked for reactions,
     neutral pure phases, and finite initial additions. The returned constraints
-    prepare this closed system but do not prescribe how pH is solved.
+    describe this closed system; the solver's initial-equilibrium path performs
+    the numerical solve.
     """
     constraints = validate_constraints(
         species,

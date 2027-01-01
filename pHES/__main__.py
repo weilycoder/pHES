@@ -23,7 +23,11 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     try:
         equilibrium = EquilibriumInput(args.input_file)
-        results = EquilibriumSolver(equilibrium).solve()
+        solver = EquilibriumSolver(equilibrium)
+        results = solver.solve()
+        initial_state = (
+            solver.solve_initial() if equilibrium.mark_initial else None
+        )
     except (
         OSError,
         UnicodeError,
@@ -34,7 +38,11 @@ def main(argv: list[str] | None = None) -> None:
         RuntimeError,
     ) as exc:
         parser.error(f"{args.input_file}: {exc}")
-    plot_speciation(results, species=equilibrium.display_species)
+    plot_speciation(
+        results,
+        species=equilibrium.display_species,
+        initial_state=initial_state,
+    )
     plt.show()
 
 

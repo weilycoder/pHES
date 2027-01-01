@@ -9,7 +9,11 @@ from typing import Literal
 import numpy as np
 from scipy.optimize import least_squares
 
-from .constraints import EquilibriumConstraints, validate_constraints
+from .constraints import (
+    EquilibriumConstraints,
+    validate_charge_balance_constraints,
+    validate_constraints,
+)
 from .grid import point_count
 from .parser import EquilibriumInput
 
@@ -48,19 +52,21 @@ class EquilibriumState:
     phases: dict[str, PhaseState]
 
 
-class EquilibriumSolver:
-    def __init__(self, equilibrium: EquilibriumInput):
+class _EquilibriumEngine:
+    """Solve one equality and complementarity system for a fixed constraint set."""
+
+    def __init__(
+        self,
+        equilibrium: EquilibriumInput,
+        constraints: EquilibriumConstraints,
+        *,
+        fixed_species: str | None,
+        variable_label: str,
+    ):
         self.equilibrium = equilibrium
-        self.variable = equilibrium.independent_variable
-        self.variable_label = self.variable.label
-        self._fixed_species = self.variable.species
-        self._constraints: EquilibriumConstraints = validate_constraints(
-            equilibrium.species,
-            equilibrium.reactions,
-            equilibrium.phases,
-            equilibrium.initial_amounts,
-            fixed_species=self._fixed_species,
-        )
+        self._constraints = constraints
+        self.variable_label = variable_label
+        self._fixed_species = fixed_species
         self.unknowns = list(self._constraints.unknown_species)
         self._unknown_index = {name: i for i, name in enumerate(self.unknowns)}
         self._possible = list(self._constraints.finite_phases)
@@ -166,31 +172,6 @@ class EquilibriumSolver:
             return active in self._sufficient_sets
         return self._is_structurally_sufficient(active)
 
-    def variable_values(self) -> list[float]:
-        minimum, maximum, step = self.variable.grid
-        count = point_count(minimum, maximum, step, label=self.variable_label)
-        return [minimum + i * step for i in range(count)]
-
-    def solve_at(self, value: float) -> EquilibriumState:
-        """Solve one coordinate value without reusing a previous solution."""
-        state, _, _ = self._solve_point(value, None, ())
-        return state
-
-    def solve(self) -> dict[float, EquilibriumState]:
-        """Solve the full grid, reusing each solution as the next initial guess."""
-        results: dict[float, EquilibriumState] = {}
-        previous_warm: dict[str, float] | None = None
-        previous_active: tuple[str, ...] = ()
-        for value in self.variable_values():
-            try:
-                state, previous_warm, previous_active = self._solve_point(
-                    value, previous_warm, previous_active
-                )
-            except RuntimeError:
-                state, previous_warm, previous_active = self._solve_point(value, None, ())
-            results[value] = state
-        return results
-
     def _initial_log_guess(
         self, formula_row: np.ndarray, initial_amount: float
     ) -> float:
@@ -206,7 +187,9 @@ class EquilibriumSolver:
             return ZERO_MATERIAL_GUESS
         return -20.0
 
-    def _default_guess(self, value: float, active: frozenset[str]) -> np.ndarray:
+    def _default_guess(
+        self, value: float | None, active: frozenset[str]
+    ) -> np.ndarray:
         values: list[float] = []
         for index, name in enumerate(self.unknowns):
             initial_amount = self.equilibrium.initial_amounts.get(name, 0.0)
@@ -230,9 +213,16 @@ class EquilibriumSolver:
             values.append(value)
         return np.array(values, dtype=float)
 
+    def _fixed_log_concentration(self, value: float | None) -> float:
+        if self._fixed_species is None:
+            return 0.0
+        if value is None:
+            raise ValueError("A fixed-species solve requires an independent variable value")
+        return -value * math.log(10.0)
+
     def _guess(
         self,
-        value: float,
+        value: float | None,
         active: frozenset[str],
         warm: dict[str, float] | None,
     ) -> np.ndarray:
@@ -248,11 +238,13 @@ class EquilibriumSolver:
                 values[offset + j] = warm[name]
         return values
 
-    def _residual_function(self, value: float, active: frozenset[str]):
+    def _residual_function(
+        self, value: float | None, active: frozenset[str]
+    ):
         unknown_count = len(self.unknowns)
         active_names = [name for name in self._possible if name in active]
         saturated = [*self._always_saturated, *active_names]
-        log_fixed = -value * math.log(10.0)
+        log_fixed = self._fixed_log_concentration(value)
         formula = (
             self._phase_formula[
                 [self._possible.index(name) for name in active_names]
@@ -308,7 +300,7 @@ class EquilibriumSolver:
 
     def _solve_equality(
         self,
-        value: float,
+        value: float | None,
         active: frozenset[str],
         warm: dict[str, float] | None,
     ) -> tuple[np.ndarray, dict[str, float]] | None:
@@ -366,10 +358,10 @@ class EquilibriumSolver:
         return None
 
     def _saturation_index_from_vector(
-        self, name: str, value: float, x: np.ndarray
+        self, name: str, value: float | None, x: np.ndarray
     ) -> float:
         unknown_count = len(self.unknowns)
-        log_fixed = -value * math.log(10.0)
+        log_fixed = self._fixed_log_concentration(value)
         return float(
             self._phase_a[name] @ x[:unknown_count]
             + self._phase_fixed[name] * log_fixed
@@ -378,7 +370,7 @@ class EquilibriumSolver:
 
     def _solve_point(
         self,
-        value: float,
+        value: float | None,
         warm: dict[str, float] | None,
         previous_active: tuple[str, ...],
     ) -> tuple[EquilibriumState, dict[str, float], tuple[str, ...]]:
@@ -478,30 +470,42 @@ class EquilibriumSolver:
                         )
 
         detail = attempted[-1] if attempted else "no phase assemblage was checked"
+        if value is None:
+            location = "for the closed system with no added acid or base"
+        else:
+            location = f"at {self.variable_label} {value}"
         raise RuntimeError(
-            f"No feasible constrained equilibrium at {self.variable_label} "
-            f"{value}: {detail}"
+            f"No feasible constrained equilibrium {location}: {detail}"
         )
 
     def _build_state(
-        self, value: float, active: frozenset[str], x: np.ndarray
+        self, value: float | None, active: frozenset[str], x: np.ndarray
     ) -> EquilibriumState:
         species = self.equilibrium.species
         phases = self.equilibrium.phases
         unknown_count = len(self.unknowns)
-        log_fixed = -value * math.log(10.0)
+        log_fixed = self._fixed_log_concentration(value)
 
         concentrations: dict[str, float] = {}
-        for name in species:
-            if name == self._fixed_species:
-                try:
-                    concentrations[name] = math.exp(log_fixed)
-                except OverflowError:
-                    concentrations[name] = math.inf
-            elif name in self._unknown_index:
+        if self._fixed_species is None:
+            if value is None:
+                variable_species = self.equilibrium.independent_variable.species
+                value = -x[self._unknown_index[variable_species]] / math.log(10.0)
+            for name in species:
                 concentrations[name] = float(math.exp(x[self._unknown_index[name]]))
-            else:
-                concentrations[name] = 0.0
+        else:
+            for name in species:
+                if name == self._fixed_species:
+                    try:
+                        concentrations[name] = math.exp(log_fixed)
+                    except OverflowError:
+                        concentrations[name] = math.inf
+                elif name in self._unknown_index:
+                    concentrations[name] = float(
+                        math.exp(x[self._unknown_index[name]])
+                    )
+                else:
+                    concentrations[name] = 0.0
 
         phase_states: dict[str, PhaseState] = {}
         for name in phases:
@@ -520,9 +524,90 @@ class EquilibriumSolver:
             )
             phase_states[name] = PhaseState(status, 0.0, saturation_index)
 
+        assert value is not None
         return EquilibriumState(
             value=value,
             variable=self.variable_label,
             concentrations=concentrations,
             phases=phase_states,
         )
+
+
+class EquilibriumSolver(_EquilibriumEngine):
+    """Solve the configured external-variable scan or the closed initial system."""
+
+    def __init__(self, equilibrium: EquilibriumInput):
+        self.equilibrium = equilibrium
+        self.variable = equilibrium.independent_variable
+        self._fixed_species = self.variable.species
+        constraints = validate_constraints(
+            equilibrium.species,
+            equilibrium.reactions,
+            equilibrium.phases,
+            equilibrium.initial_amounts,
+            fixed_species=self._fixed_species,
+        )
+        super().__init__(
+            equilibrium,
+            constraints,
+            fixed_species=self._fixed_species,
+            variable_label=self.variable.label,
+        )
+
+    def variable_values(self) -> list[float]:
+        minimum, maximum, step = self.variable.grid
+        count = point_count(minimum, maximum, step, label=self.variable_label)
+        return [minimum + i * step for i in range(count)]
+
+    def solve_at(self, value: float) -> EquilibriumState:
+        """Solve one coordinate value without reusing a previous solution."""
+        state, _, _ = self._solve_point(value, None, ())
+        return state
+
+    def solve(self) -> dict[float, EquilibriumState]:
+        """Solve the full grid, reusing each solution as the next initial guess."""
+        results: dict[float, EquilibriumState] = {}
+        previous_warm: dict[str, float] | None = None
+        previous_active: tuple[str, ...] = ()
+        for value in self.variable_values():
+            try:
+                state, previous_warm, previous_active = self._solve_point(
+                    value, previous_warm, previous_active
+                )
+            except RuntimeError:
+                state, previous_warm, previous_active = self._solve_point(value, None, ())
+            results[value] = state
+        return results
+
+    def solve_initial(self) -> EquilibriumState:
+        """Solve the single closed-system equilibrium with no added acid or base."""
+        state = _ClosedSystemSolver(self.equilibrium).solve()
+        coordinates = self.variable_values()
+        minimum, maximum = coordinates[0], coordinates[-1]
+        tolerance = 1e-12 * max(1.0, abs(minimum), abs(maximum))
+        if state.value < minimum - tolerance or state.value > maximum + tolerance:
+            raise ValueError(
+                f"Initial {state.variable} {state.value:g} is outside the scanned "
+                f"{self.variable_label} range [{minimum:g}, {maximum:g}]"
+            )
+        return state
+
+
+class _ClosedSystemSolver(_EquilibriumEngine):
+    def __init__(self, equilibrium: EquilibriumInput):
+        constraints = validate_charge_balance_constraints(
+            equilibrium.species,
+            equilibrium.reactions,
+            equilibrium.phases,
+            equilibrium.initial_amounts,
+        )
+        super().__init__(
+            equilibrium,
+            constraints,
+            fixed_species=None,
+            variable_label=equilibrium.independent_variable.label,
+        )
+
+    def solve(self) -> EquilibriumState:
+        state, _, _ = self._solve_point(None, None, ())
+        return state

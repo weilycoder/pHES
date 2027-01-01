@@ -183,6 +183,10 @@ class EquilibriumInput:
                 )
             self.display_species = tuple(display)
 
+        self.mark_initial = require_type(
+            data.pop("mark-initial", False), bool, "mark-initial"
+        )
+
         if data:
             raise ValueError(f"Unexpected keys in input file: {', '.join(data.keys())}")
 
