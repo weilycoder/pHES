@@ -1,19 +1,24 @@
 import math
 import unittest
 from types import SimpleNamespace
+from typing import cast
 
 from pHES.grid import IndependentVariable
-from pHES.parser import Phase, Reaction, Species
+from pHES.parser import EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 
 def equilibrium(species, variable, phases=None, reactions=None, initial_amounts=None):
-    return SimpleNamespace(
-        species=species,
-        reactions={} if reactions is None else reactions,
-        phases={} if phases is None else phases,
-        initial_amounts={} if initial_amounts is None else initial_amounts,
-        independent_variable=variable,
+    # The solver only relies on these attributes; parser tests cover file loading.
+    return cast(
+        EquilibriumInput,
+        SimpleNamespace(
+            species=species,
+            reactions={} if reactions is None else reactions,
+            phases={} if phases is None else phases,
+            initial_amounts={} if initial_amounts is None else initial_amounts,
+            independent_variable=variable,
+        ),
     )
 
 

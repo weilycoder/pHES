@@ -42,12 +42,14 @@ class ExampleTests(unittest.TestCase):
 
         solid = high_ph.phases["CaCO3(s)"]
         self.assertEqual(solid.status, "present")
-        self.assertGreater(solid.amount, 0.0)
+        solid_amount = solid.amount
+        assert solid_amount is not None
+        self.assertGreater(solid_amount, 0.0)
         self.assertAlmostEqual(solid.saturation_index, 0.0, places=8)
         self.assertLess(high_ph.concentrations["Ca²⁺"], 0.01 / 10)
         self.assertTrue(
             math.isclose(
-                high_ph.concentrations["Ca²⁺"] + solid.amount,
+                high_ph.concentrations["Ca²⁺"] + solid_amount,
                 0.01,
                 rel_tol=1e-9,
             )
@@ -57,9 +59,11 @@ class ExampleTests(unittest.TestCase):
                 state.concentrations[name]
                 for name in ("H₂CO₃", "HCO₃⁻", "CO₃²⁻")
             )
+            phase_amount = state.phases["CaCO3(s)"].amount
+            assert phase_amount is not None
             self.assertTrue(
                 math.isclose(
-                    total_carbon + state.phases["CaCO3(s)"].amount,
+                    total_carbon + phase_amount,
                     0.01,
                     rel_tol=1e-9,
                 )

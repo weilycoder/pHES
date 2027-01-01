@@ -1,4 +1,5 @@
 import math
+from os import PathLike
 
 import pyjson5
 
@@ -21,7 +22,7 @@ def _parse_grid(raw: object, label: str) -> tuple[float, float, float]:
 
 
 class EquilibriumInput:
-    def __init__(self, input_file: str):
+    def __init__(self, input_file: str | PathLike[str]):
         with open(input_file, "r", encoding="utf-8") as f:
             data = pyjson5.loads(f.read())
         require_type(data, dict, "input root")

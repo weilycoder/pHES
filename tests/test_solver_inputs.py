@@ -5,10 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 from pHES.__main__ import main
 from pHES.grid import IndependentVariable
-from pHES.parser import Phase, Reaction, Species
+from pHES.parser import EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
@@ -26,12 +27,16 @@ def model(
         species[variable.species] = Species(
             1 if variable.species == "H⁺" else 0
         )
-    return SimpleNamespace(
-        species=species,
-        reactions={} if reactions is None else reactions,
-        phases={} if phases is None else phases,
-        initial_amounts={} if initial_amounts is None else initial_amounts,
-        independent_variable=variable,
+    # The solver only relies on these attributes; parser tests cover file loading.
+    return cast(
+        EquilibriumInput,
+        SimpleNamespace(
+            species=species,
+            reactions={} if reactions is None else reactions,
+            phases={} if phases is None else phases,
+            initial_amounts={} if initial_amounts is None else initial_amounts,
+            independent_variable=variable,
+        ),
     )
 
 
@@ -96,7 +101,9 @@ class SolverInputTests(unittest.TestCase):
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
         self.assertAlmostEqual(state.concentrations["Ag+"], 1e-10, places=18)
-        self.assertTrue(math.isclose(phase.amount, 0.1 - 1e-10, rel_tol=1e-12))
+        amount = phase.amount
+        assert amount is not None
+        self.assertTrue(math.isclose(amount, 0.1 - 1e-10, rel_tol=1e-12))
 
     def test_phase_needs_minus_one_dissolution_coefficient(self):
         equilibrium = model(

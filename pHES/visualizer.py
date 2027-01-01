@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
-from matplotlib.figure import Figure
+from matplotlib.figure import Figure, SubFigure
 
 from .solver import EquilibriumState
 
@@ -16,9 +16,12 @@ def plot_speciation(
     xlabel: str | None = None,
 ) -> tuple[Figure, Axes]:
     if ax is None:
-        figure, ax = plt.subplots(layout="constrained")
+        figure = plt.figure(layout="constrained")
+        ax = figure.add_subplot()
     else:
         figure = ax.figure
+        if isinstance(figure, SubFigure):
+            figure = figure.figure
 
     variable_values = sorted(results)
     inferred_label = "Independent variable"

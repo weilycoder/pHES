@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 from pHES.grid import IndependentVariable, point_count
 from pHES.parser import EquilibriumInput, Phase, Reaction, Species
@@ -23,12 +24,16 @@ def make_equilibrium(
         species[variable.species] = Species(
             1 if variable.species == "H⁺" else 0
         )
-    return SimpleNamespace(
-        species=species,
-        reactions=reactions,
-        phases={} if phases is None else phases,
-        initial_amounts=initial_amounts,
-        independent_variable=variable,
+    # The solver only relies on these attributes; parser tests cover file loading.
+    return cast(
+        EquilibriumInput,
+        SimpleNamespace(
+            species=species,
+            reactions=reactions,
+            phases={} if phases is None else phases,
+            initial_amounts=initial_amounts,
+            independent_variable=variable,
+        ),
     )
 
 
@@ -122,9 +127,11 @@ class NumericBoundsTests(unittest.TestCase):
                 phase_state = state.phases["AgCl(s)"]
                 if total > 1e-10:
                     self.assertEqual(phase_state.status, "present")
+                    amount = phase_state.amount
+                    assert amount is not None
                     self.assertTrue(
                         math.isclose(
-                            state.concentrations["Ag+"] + phase_state.amount,
+                            state.concentrations["Ag+"] + amount,
                             total,
                             rel_tol=1e-8,
                         )

@@ -305,6 +305,8 @@ figure, axes = plot_speciation(states, species=equilibrium.display_species)
 figure.savefig("speciation.png")
 ```
 
+`EquilibriumInput` 的文件路径参数接受 `str` 或任意 `os.PathLike[str]`（例如 `pathlib.Path`）。`plot_speciation` 返回根 `Figure`：传入位于子图中的 `Axes` 时，返回的是该子图所属的根图。
+
 `PhaseState.status` 有四种值：
 
 | 状态 | 数值 | 含义 |
@@ -370,15 +372,16 @@ poetry run python -m unittest discover -s tests -v
 
 ## 代码检查
 
-提交前必须在仓库根目录运行 ruff，并确保全部检查通过：
+提交前必须在仓库根目录运行 ruff 和 pyright，并确保全部检查通过：
 
 ```powershell
 poetry run ruff check .
+poetry run pyright
 ```
 
 ## 参与开发
 
-提交更改前请阅读仓库中的 `AGENTS.md`，并确认 `poetry run ruff check .` 已通过。文档同步是完成变更的必要部分：凡涉及功能行为、输入格式、数值约束、命令行或 Python API、依赖、项目结构或开发流程的修改，都必须在同一次变更中更新受影响的 `README.md`（中文用户文档）和 `AGENTS.md`（英文贡献者指南）。已知文档过时时不应视为任务完成。
+提交更改前请阅读仓库中的 `AGENTS.md`，并确认 `poetry run ruff check .` 和 `poetry run pyright` 均已通过。文档同步是完成变更的必要部分：凡涉及功能行为、输入格式、数值约束、命令行或 Python API、依赖、项目结构或开发流程的修改，都必须在同一次变更中更新受影响的 `README.md`（中文用户文档）和 `AGENTS.md`（英文贡献者指南）。已知文档过时时不应视为任务完成。
 
 ## 许可证
 

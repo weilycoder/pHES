@@ -2,6 +2,7 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from pHES.parser import EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
@@ -187,8 +188,9 @@ class ParserTests(unittest.TestCase):
     def test_record_definitions_are_strictly_typed(self):
         with self.assertRaises(TypeError):
             Phase(1, {"P": -1, "A": 1})
+        invalid_charge: Any = 0.0
         with self.assertRaises(TypeError):
-            Species(0.0)
+            Species(invalid_charge)
         with self.assertRaises(TypeError):
             Reaction(1, {"A": -1, "B": 1})
         with self.assertRaisesRegex(ValueError, "nonzero"):

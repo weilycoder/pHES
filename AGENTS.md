@@ -38,6 +38,12 @@ Documentation is part of the definition of done for every change, not a follow-u
   poetry run ruff check .
   ```
 
+- Run the type checker from the repository root; it must report no errors:
+
+  ```powershell
+  poetry run pyright
+  ```
+
 - Run the sample simulation (this opens a Matplotlib window):
 
   ```powershell
@@ -69,7 +75,7 @@ Documentation is part of the definition of done for every change, not a follow-u
 | File | Responsibility |
 | --- | --- |
 | `pHES/models.py` | `Species`, `Reaction`, and `Phase` input records; strict type checks, finite/positive constants, and removal of zero coefficients from stoichiometry dictionaries. |
-| `pHES/parser.py` | `EquilibriumInput`: read UTF-8 JSON5, enforce the exact root and record schemas, parse strict field types, `initial_amounts`, the optional display-species subset, and the `independent_variable` definition, reject unsupported root fields, and run the shared charge-consistency check before returning. |
+| `pHES/parser.py` | `EquilibriumInput`: read UTF-8 JSON5 from a string or path-like input, enforce the exact root and record schemas, parse strict field types, `initial_amounts`, the optional display-species subset, and the `independent_variable` definition, reject unsupported root fields, and run the shared charge-consistency check before returning. |
 | `pHES/grid.py` | `IndependentVariable` and `point_count`: hold the selected species, display label, and grid; validate the grid and enforce the 10,000-point limit before allocation. |
 | `pHES/constraints.py` | `validate_constraints`: validate the reaction network and phase records, derive the formula matrix from the right nullspace of all homogeneous and dissolution stoichiometry, project away fixed-species and excess-phase formula directions, compute finite inventories and their scales, and identify finite and excess phases. Returns an `EquilibriumConstraints` record. `validate_charge_balance` requires charge-conserving homogeneous and dissolution reactions, neutral pure phases, and finite initial additions with zero net charge; the parser calls it. `validate_charge_balance_constraints` calls ordinary validation with no fixed species and then the same charge check for explicitly constructing a closed-system model. |
 | `pHES/solver.py` | `EquilibriumSolver`: hold the selected fixed species, build structural Jacobian patterns and reject underdetermined active sets, search candidate finite-phase active sets, solve each equality system with `scipy.optimize.least_squares`, check complementarity, and return `EquilibriumState`/`PhaseState`. |
@@ -122,7 +128,7 @@ Preserve these semantics unless the task explicitly changes the model:
 
 - `solve_at(value)` returns an `EquilibriumState`; `solve()` returns `{coordinate value: EquilibriumState}`. `EquilibriumState.value` is the coordinate value and `EquilibriumState.variable` is the configured label. `EquilibriumState.concentrations` contains all declared aqueous species, including declared `H⁺` and `OH⁻` (the selected fixed species therefore appears at its imposed concentration). `EquilibriumState.phases` contains all declared phases.
 - `PhaseState.status` is `present` (finite positive residual), `exhausted` (finite initial amount was positive, residual now zero), `absent` (finite initial amount zero, residual zero), or `excess` (infinite reservoir, `amount is None`). `saturation_index` is natural-log `ln(Q/k)` and is always numeric for a returned state, because every declared aqueous species has a numeric concentration. Do not report an amount for an excess phase. Report boundary states with zero residual.
-- `plot_speciation` consumes structured states or plain concentration mappings and plots all species by default. Its keyword-only `species` argument accepts a sequence of names to plot in that order; a name absent from the first result raises `KeyError`. The CLI passes `EquilibriumInput.display_species`, so it honors the input's optional display subset. Structured states supply the x-axis label from `state.variable`; plain mappings default to `Independent variable` and accept an explicit `xlabel`. Pure phases are not concentration curves.
+- `plot_speciation` consumes structured states or plain concentration mappings and plots all species by default. Its keyword-only `species` argument accepts a sequence of names to plot in that order; a name absent from the first result raises `KeyError`. The CLI passes `EquilibriumInput.display_species`, so it honors the input's optional display subset. Structured states supply the x-axis label from `state.variable`; plain mappings default to `Independent variable` and accept an explicit `xlabel`. Pure phases are not concentration curves. The function returns the root `Figure`; when given an `Axes` inside a Matplotlib `SubFigure`, it returns that subfigure's root figure.
 
 ## Code and documentation conventions
 
@@ -137,4 +143,4 @@ Preserve these semantics unless the task explicitly changes the model:
 - Add focused `unittest` regression tests for every behavior change, especially input validation, removal of the `components` schema, independent-variable selection and pH/pOH parity, inferred conservation laws and open directions of fixed species and excess phases, phase exhaustion/boundary conditions, numerical zero-concentration limits, charge-check acceptance and rejection, preservation of the ordinary scan model, and CLI error output.
 - Existing tests use temporary directories and UTF-8 files for parser/CLI cases. For successful CLI tests, avoid opening a real plotting window by patching the plotting/display boundary, or test the solver and visualizer APIs directly.
 - Numerical tests should use relative tolerances where concentrations are extreme and absolute tolerances for log-space identities or residuals. Cover both large and small finite amounts and constants when changing scaling, phase residual logic, or saturation checks.
-- Before finishing, review the full diff, check that documentation reflects it, run `poetry run ruff check .` and the relevant tests, and confirm `git status`. A commit must not be created unless `poetry run ruff check .` passes. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.
+- Before finishing, review the full diff, check that documentation reflects it, run `poetry run ruff check .`, `poetry run pyright`, and the relevant tests, and confirm `git status`. A commit must not be created unless `poetry run ruff check .` and `poetry run pyright` pass. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.

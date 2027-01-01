@@ -1,10 +1,11 @@
 import math
 import unittest
 from types import SimpleNamespace
+from typing import cast
 
 from pHES.grid import IndependentVariable
-from pHES.parser import Phase, Species
-from pHES.solver import EquilibriumSolver
+from pHES.parser import EquilibriumInput, Phase, Species
+from pHES.solver import EquilibriumSolver, PhaseState
 
 KSP_AGCL = 1.8e-10
 DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
@@ -20,13 +21,23 @@ def equilibrium(
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(1 if variable.species == "H⁺" else 0)
-    return SimpleNamespace(
-        species=species,
-        reactions={} if reactions is None else reactions,
-        phases={} if phases is None else phases,
-        initial_amounts=initial_amounts,
-        independent_variable=variable,
+    # The solver only relies on these attributes; parser tests cover file loading.
+    return cast(
+        EquilibriumInput,
+        SimpleNamespace(
+            species=species,
+            reactions={} if reactions is None else reactions,
+            phases={} if phases is None else phases,
+            initial_amounts=initial_amounts,
+            independent_variable=variable,
+        ),
     )
+
+
+def finite_amount(phase: PhaseState) -> float:
+    if phase.amount is None:
+        raise AssertionError("Expected a finite phase amount")
+    return phase.amount
 
 
 def silver_chloride_species():
@@ -69,11 +80,13 @@ class FinitePhaseTests(unittest.TestCase):
         state = EquilibriumSolver(model).solve_at(7.0)
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
-        self.assertGreater(phase.amount, 0.0)
+        self.assertGreater(finite_amount(phase), 0.0)
         self.assertAlmostEqual(phase.saturation_index, 0.0, places=8)
         self.assertTrue(
             math.isclose(
-                state.concentrations["Ag+"] + phase.amount, total, rel_tol=1e-10
+                state.concentrations["Ag+"] + finite_amount(phase),
+                total,
+                rel_tol=1e-10,
             )
         )
         self.assertTrue(
@@ -93,12 +106,20 @@ class FinitePhaseTests(unittest.TestCase):
         state = EquilibriumSolver(model).solve_at(7.0)
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
-        self.assertGreater(phase.amount, 0.0)
+        self.assertGreater(finite_amount(phase), 0.0)
         self.assertTrue(
-            math.isclose(state.concentrations["Ag+"] + phase.amount, 0.01, rel_tol=1e-9)
+            math.isclose(
+                state.concentrations["Ag+"] + finite_amount(phase),
+                0.01,
+                rel_tol=1e-9,
+            )
         )
         self.assertTrue(
-            math.isclose(state.concentrations["Cl-"] + phase.amount, 0.02, rel_tol=1e-9)
+            math.isclose(
+                state.concentrations["Cl-"] + finite_amount(phase),
+                0.02,
+                rel_tol=1e-9,
+            )
         )
 
     def test_finite_residue_can_exceed_the_initial_solid_amount(self):
@@ -110,7 +131,7 @@ class FinitePhaseTests(unittest.TestCase):
         state = EquilibriumSolver(model).solve_at(7.0)
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
-        self.assertGreater(phase.amount, 0.001)
+        self.assertGreater(finite_amount(phase), 0.001)
         self.assertAlmostEqual(phase.saturation_index, 0.0, places=8)
 
     def test_exact_dissolution_boundary_has_zero_residue_and_zero_saturation_index(
@@ -245,11 +266,11 @@ class CoupledPhaseTests(unittest.TestCase):
         for ph in (10.0, 10.5, 11.0, 11.5, 12.0):
             phase = states[ph].phases["Mg(OH)2(s)"]
             self.assertEqual(phase.status, "present")
-            self.assertGreater(phase.amount, 0.0)
+            self.assertGreater(finite_amount(phase), 0.0)
             self.assertAlmostEqual(phase.saturation_index, 0.0, places=8)
             self.assertTrue(
                 math.isclose(
-                    states[ph].concentrations["Mg2+"] + phase.amount,
+                    states[ph].concentrations["Mg2+"] + finite_amount(phase),
                     0.01,
                     rel_tol=1e-9,
                 )
@@ -292,8 +313,8 @@ class CoupledPhaseTests(unittest.TestCase):
         self.assertTrue(
             math.isclose(
                 state.concentrations["Ag+"]
-                + state.phases["AgCl(s)"].amount
-                + state.phases["AgBr(s)"].amount,
+                + finite_amount(state.phases["AgCl(s)"])
+                + finite_amount(state.phases["AgBr(s)"]),
                 0.03,
                 rel_tol=1e-9,
             )
@@ -301,7 +322,8 @@ class CoupledPhaseTests(unittest.TestCase):
         for component, solid in (("Cl-", "AgCl(s)"), ("Br-", "AgBr(s)")):
             self.assertTrue(
                 math.isclose(
-                    state.concentrations[component] + state.phases[solid].amount,
+                    state.concentrations[component]
+                    + finite_amount(state.phases[solid]),
                     model.initial_amounts[component],
                     rel_tol=1e-9,
                 )

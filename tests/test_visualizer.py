@@ -7,6 +7,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.figure import SubFigure
 
 from pHES.__main__ import main
 from pHES.parser import EquilibriumInput
@@ -47,6 +48,16 @@ class VisualizerTests(unittest.TestCase):
         figure, axes = plot_speciation(results, xlabel="pOH")
         self.assertEqual(axes.get_xlabel(), "pOH")
         plt.close(figure)
+
+    def test_plot_with_axes_in_a_subfigure_returns_the_root_figure(self):
+        root_figure = plt.figure(layout="constrained")
+        subfigure = root_figure.subfigures(1, 1)
+        assert isinstance(subfigure, SubFigure)
+        axes = subfigure.subplots()
+        figure, returned_axes = plot_speciation({7.0: {"A": 0.1}}, ax=axes)
+        self.assertIs(figure, root_figure)
+        self.assertIs(returned_axes, axes)
+        plt.close(root_figure)
 
     def test_plot_only_draws_the_configured_species_in_order(self):
         states = EquilibriumSolver(EquilibriumInput(EXAMPLE)).solve()
