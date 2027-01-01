@@ -344,7 +344,7 @@ constraints = validate_charge_balance_constraints(
 ## 项目结构
 
 ```text
-src/pHES/
+pHES/
   models.py            水溶液物种、均相反应、纯相记录及严格基础校验
   parser.py            JSON5 读取、字段解析和初始投入校验
   grid.py              自变量定义、网格验证与点数计算

@@ -14,7 +14,7 @@ requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
-packages = [{ include = "pHES", from = "src" }]
+packages = [{ include = "pHES" }]
 
 [tool.poetry.group.dev.dependencies]
 ruff = "*"
