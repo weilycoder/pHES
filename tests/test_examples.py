@@ -2,7 +2,13 @@ import math
 import unittest
 
 from pHES.solver import EquilibriumSolver
-from tests.fixtures import CACO3_INPUT, H2A_INPUT, H2A_POH_INPUT, parse_input
+from tests.fixtures import (
+    CACO3_INPUT,
+    H2A_INPUT,
+    H2A_POH_INPUT,
+    finite_amount,
+    parse_input,
+)
 
 
 class ExampleTests(unittest.TestCase):
@@ -40,8 +46,7 @@ class ExampleTests(unittest.TestCase):
 
         solid = high_ph.phases["CaCO3(s)"]
         self.assertEqual(solid.status, "present")
-        solid_amount = solid.amount
-        assert solid_amount is not None
+        solid_amount = finite_amount(solid)
         self.assertGreater(solid_amount, 0.0)
         self.assertAlmostEqual(solid.saturation_index, 0.0, places=8)
         self.assertLess(high_ph.concentrations["Ca²⁺"], 0.01 / 10)
@@ -57,8 +62,7 @@ class ExampleTests(unittest.TestCase):
                 state.concentrations[name]
                 for name in ("H₂CO₃", "HCO₃⁻", "CO₃²⁻")
             )
-            phase_amount = state.phases["CaCO3(s)"].amount
-            assert phase_amount is not None
+            phase_amount = finite_amount(state.phases["CaCO3(s)"])
             self.assertTrue(
                 math.isclose(
                     total_carbon + phase_amount,

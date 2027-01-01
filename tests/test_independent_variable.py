@@ -1,41 +1,18 @@
 import math
 import unittest
-from types import SimpleNamespace
-from typing import cast
 
 from pHES.grid import IndependentVariable
-from pHES.parser import Adjuster, EquilibriumInput, Phase, Reaction, Species
+from pHES.parser import Adjuster, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
-
-
-def equilibrium(
-    species,
-    variable,
-    phases=None,
-    reactions=None,
-    initial_amounts=None,
-    adjusters=None,
-):
-    # The solver only relies on these attributes; parser tests cover file loading.
-    return cast(
-        EquilibriumInput,
-        SimpleNamespace(
-            species=species,
-            reactions={} if reactions is None else reactions,
-            phases={} if phases is None else phases,
-            initial_amounts={} if initial_amounts is None else initial_amounts,
-            independent_variable=variable,
-            adjusters={} if adjusters is None else adjusters,
-        ),
-    )
+from tests.fixtures import solver_input
 
 
 class IndependentVariableTests(unittest.TestCase):
     def test_any_declared_species_can_be_selected_and_adjusted(self):
-        model = equilibrium(
+        model = solver_input(
             {"A": Species(0)},
-            IndependentVariable("A", "pA", (0.0, 2.0, 0.5)),
-            initial_amounts={"A": 0.1},
+            {"A": 0.1},
+            variable=IndependentVariable("A", "pA", (0.0, 2.0, 0.5)),
             adjusters={
                 "decrease": Adjuster("A-add", {"A": 1}),
             },
@@ -61,11 +38,11 @@ class IndependentVariableTests(unittest.TestCase):
                 {"water": -1, "H⁺": 1, "OH⁻": 1},
             )
         }
-        model = equilibrium(
+        model = solver_input(
             species,
-            IndependentVariable("OH⁻", "pOH", (0.0, 14.0, 0.5)),
-            phases,
-            initial_amounts={"water": float("inf")},
+            {"water": float("inf")},
+            phases=phases,
+            variable=IndependentVariable("OH⁻", "pOH", (0.0, 14.0, 0.5)),
             adjusters={
                 "decrease": Adjuster("NaOH", {"Na⁺": 1, "OH⁻": 1}),
             },
@@ -88,11 +65,11 @@ class IndependentVariableTests(unittest.TestCase):
             "Na⁺": Species(1),
         }
         reactions = {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})}
-        model = equilibrium(
+        model = solver_input(
             species,
-            IndependentVariable("OH⁻", "pOH", (0.0, 14.0, 0.5)),
+            {"HA": 0.1},
             reactions=reactions,
-            initial_amounts={"HA": 0.1},
+            variable=IndependentVariable("OH⁻", "pOH", (0.0, 14.0, 0.5)),
             adjusters={
                 "decrease": Adjuster("NaOH", {"Na⁺": 1, "OH⁻": 1}),
             },
@@ -115,10 +92,10 @@ class IndependentVariableTests(unittest.TestCase):
         )
 
     def test_solve_at_rejects_a_side_without_an_adjuster(self):
-        model = equilibrium(
+        model = solver_input(
             {"A": Species(0)},
-            IndependentVariable("A", "pA", (0.0, 2.0, 0.5)),
-            initial_amounts={"A": 0.1},
+            {"A": 0.1},
+            variable=IndependentVariable("A", "pA", (0.0, 2.0, 0.5)),
         )
         with self.assertRaisesRegex(ValueError, "No decrease adjuster is configured"):
             EquilibriumSolver(model).solve_at(0.5)
@@ -126,13 +103,13 @@ class IndependentVariableTests(unittest.TestCase):
     def test_solve_at_never_substitutes_the_closed_state_for_an_unreachable_target(
         self,
     ):
-        model = equilibrium(
+        model = solver_input(
             {"H⁺": Species(1), "OH⁻": Species(-1), "Cl⁻": Species(-1)},
-            IndependentVariable("H⁺", "pH", (0.0, 14.0, 1.0)),
+            {"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
             phases={
                 "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})
             },
-            initial_amounts={"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
+            variable=IndependentVariable("H⁺", "pH", (0.0, 14.0, 1.0)),
             adjusters={
                 "increase": Adjuster("HCl", {"H⁺": 1, "Cl⁻": 1}),
             },

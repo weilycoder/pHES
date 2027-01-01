@@ -1,11 +1,10 @@
 import math
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
 
-from pHES.parser import EquilibriumInput, Phase, Reaction, Species
+from pHES.parser import Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
+from tests.fixtures import parse_input
 
 WATER_PHASE = '"water":{"k":1e-14,"nu":{"water":-1,"H⁺":1,"OH⁻":1}}'
 
@@ -20,12 +19,6 @@ def base_input(*, phases='{}', amounts='{"A":0.1}'):
 
 
 class ParserTests(unittest.TestCase):
-    def parse(self, text):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input.json5"
-            path.write_text(text, encoding="utf-8")
-            return EquilibriumInput(path)
-
     @staticmethod
     def with_display(text, value):
         return text[:-1] + f',"display_species":{value}}}'
@@ -40,10 +33,10 @@ class ParserTests(unittest.TestCase):
                     + ',"independent_variable":{"species":"A","grid":[7.0,7.0,1.0]}}'
                 )
                 with self.assertRaisesRegex(ValueError, "no longer supported"):
-                    self.parse(text)
+                    parse_input(text)
 
     def test_initial_amounts_use_the_species_and_phase_namespace(self):
-        equilibrium = self.parse(base_input())
+        equilibrium = parse_input(base_input())
         self.assertEqual(equilibrium.initial_amounts, {"A": 0.1})
 
     def test_all_phases_need_an_explicit_initial_amount(self):
@@ -51,29 +44,29 @@ class ParserTests(unittest.TestCase):
             phases='{"P":{"k":2.0,"nu":{"P":-1,"A":1}}}'
         )
         with self.assertRaisesRegex(ValueError, "Missing initial amounts for phases: P"):
-            self.parse(text)
+            parse_input(text)
 
     def test_initial_amount_must_reference_a_declared_entry(self):
         with self.assertRaisesRegex(ValueError, "unknown species or phase"):
-            self.parse(base_input(amounts='{"A":0.1,"missing":0.2}'))
+            parse_input(base_input(amounts='{"A":0.1,"missing":0.2}'))
 
     def test_initial_amount_type_is_strict(self):
         with self.assertRaises(TypeError):
-            self.parse(base_input(amounts='{"A":1}'))
+            parse_input(base_input(amounts='{"A":1}'))
         with self.assertRaisesRegex(ValueError, "finite and non-negative"):
-            self.parse(base_input(amounts='{"A":-0.1}'))
+            parse_input(base_input(amounts='{"A":-0.1}'))
 
     def test_inf_string_is_only_allowed_on_a_phase(self):
         with self.assertRaisesRegex(ValueError, "Only a pure phase"):
-            self.parse(base_input(amounts='{"A":"inf"}'))
+            parse_input(base_input(amounts='{"A":"inf"}'))
         with self.assertRaisesRegex(ValueError, "finite float"):
-            self.parse(base_input(amounts='{"A":"infinite"}'))
+            parse_input(base_input(amounts='{"A":"infinite"}'))
         with self.assertRaisesRegex(ValueError, "finite and non-negative"):
-            self.parse(base_input(amounts='{"A":Infinity}'))
+            parse_input(base_input(amounts='{"A":Infinity}'))
 
     def test_any_species_can_have_a_finite_initial_amount(self):
         text = base_input(amounts='{"A":0.1,"H⁺":0.0}')
-        equilibrium = self.parse(text)
+        equilibrium = parse_input(text)
         self.assertEqual(equilibrium.initial_amounts, {"A": 0.1, "H⁺": 0.0})
 
     def test_parser_requires_charge_conserving_reactions(self):
@@ -86,7 +79,7 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "Reaction 'leak' is not charge-balanced: net charge 1"
         ):
-            self.parse(text)
+            parse_input(text)
 
     def test_parser_requires_neutral_phase_reactions(self):
         text = (
@@ -100,7 +93,7 @@ class ParserTests(unittest.TestCase):
             ValueError,
             "Dissolution reaction for phase 'P' is not charge-balanced",
         ):
-            self.parse(text)
+            parse_input(text)
 
     def test_parser_requires_neutral_initial_amounts(self):
         text = (
@@ -113,7 +106,7 @@ class ParserTests(unittest.TestCase):
             ValueError,
             "Initial finite amounts are not electrically neutral.*declare all counterions",
         ):
-            self.parse(text)
+            parse_input(text)
 
     def test_parser_accepts_a_charge_balanced_salt(self):
         text = (
@@ -125,7 +118,7 @@ class ParserTests(unittest.TestCase):
             '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
 
-        equilibrium = self.parse(text)
+        equilibrium = parse_input(text)
 
         self.assertEqual(equilibrium.initial_amounts["Na⁺"], 0.1)
         EquilibriumSolver(equilibrium)
@@ -138,14 +131,14 @@ class ParserTests(unittest.TestCase):
             ),
             amounts='{"A":0.1,"water":1.0,"other":"inf"}',
         )
-        equilibrium = self.parse(text)
+        equilibrium = parse_input(text)
         self.assertEqual(equilibrium.initial_amounts["water"], 1.0)
         self.assertEqual(equilibrium.initial_amounts["other"], float("inf"))
 
     def test_water_phase_requires_a_declared_hydroxide(self):
         text = base_input(phases=f"{{{WATER_PHASE}}}", amounts='{"A":0.1,"water":"inf"}')
         with self.assertRaisesRegex(ValueError, "references unknown species: OH⁻"):
-            EquilibriumSolver(self.parse(text))
+            EquilibriumSolver(parse_input(text))
 
     def test_water_phase_replaces_kw_parameter(self):
         text = (
@@ -158,7 +151,7 @@ class ParserTests(unittest.TestCase):
             '"initial_amounts":{"HA":0.1,"water":"inf"},'
             '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
-        state = EquilibriumSolver(self.parse(text)).solve_initial()
+        state = EquilibriumSolver(parse_input(text)).solve_initial()
         self.assertAlmostEqual(
             state.concentrations["H⁺"] * state.concentrations["OH⁻"],
             1e-14,
@@ -174,9 +167,9 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(state.phases["water"].status, "excess")
 
     def test_adjusters_default_to_no_configured_sides(self):
-        self.assertEqual(self.parse(base_input()).adjusters, {})
+        self.assertEqual(parse_input(base_input()).adjusters, {})
         empty = base_input()[:-1] + ',"adjusters":{}}'
-        self.assertEqual(self.parse(empty).adjusters, {})
+        self.assertEqual(parse_input(empty).adjusters, {})
 
     def test_adjusters_parse_name_and_positive_integer_additions(self):
         text = base_input().replace(
@@ -187,7 +180,7 @@ class ParserTests(unittest.TestCase):
             '"additions":{"H⁺":1,"Cl⁻":1}},"increase":{"name":"NaA",'
             '"additions":{"A":2}}}}'
         )
-        adjusters = self.parse(text).adjusters
+        adjusters = parse_input(text).adjusters
         self.assertEqual(adjusters["decrease"].name, "HCl")
         self.assertEqual(adjusters["decrease"].additions, {"H⁺": 1, "Cl⁻": 1})
         self.assertEqual(adjusters["increase"].name, "NaA")
@@ -247,7 +240,7 @@ class ParserTests(unittest.TestCase):
             with self.subTest(message=message):
                 text = base_input()[:-1] + "," + fields + "}"
                 with self.assertRaisesRegex((ValueError, TypeError), message):
-                    self.parse(text)
+                    parse_input(text)
 
     def test_adjuster_additions_cannot_name_pure_phases(self):
         text = base_input(
@@ -257,7 +250,7 @@ class ParserTests(unittest.TestCase):
             ',"adjusters":{"decrease":{"name":"Padd","additions":{"P":1}}}}'
         )
         with self.assertRaisesRegex(ValueError, "not a phase"):
-            self.parse(text)
+            parse_input(text)
 
     def test_adjuster_unit_dose_must_be_electrically_neutral(self):
         text = base_input()[:-1] + (
@@ -267,7 +260,7 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "Adjuster 'decrease'.*not charge-balanced: net charge 1"
         ):
-            self.parse(text)
+            parse_input(text)
 
     def test_removed_component_fields_are_rejected(self):
         species = base_input().replace(
@@ -276,14 +269,14 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "Unexpected keys in species definition: components"
         ):
-            self.parse(species)
+            parse_input(species)
         phase = base_input(
             phases='{"P":{"k":2.0,"components":{"A":1},"nu":{"P":-1,"A":1}}}'
         )
         with self.assertRaisesRegex(
             ValueError, "Unexpected keys in phase definition: components"
         ):
-            self.parse(phase)
+            parse_input(phase)
 
     def test_record_definitions_are_strictly_typed(self):
         with self.assertRaises(TypeError):
@@ -299,7 +292,7 @@ class ParserTests(unittest.TestCase):
     def test_unknown_root_keys_are_rejected(self):
         text = base_input()[:-1] + ',"extra":1.0}'
         with self.assertRaisesRegex(ValueError, "Unexpected keys"):
-            self.parse(text)
+            parse_input(text)
 
     def test_old_root_ph_grid_is_not_accepted(self):
         text = base_input().replace(
@@ -307,35 +300,31 @@ class ParserTests(unittest.TestCase):
             '"pH":[7.0,7.0,1.0]',
         )
         with self.assertRaisesRegex(ValueError, "unexpected keys in input file: pH"):
-            self.parse(text)
+            parse_input(text)
 
     def test_independent_variable_label_is_derived_or_explicit(self):
         text = base_input().replace(
             '"species":"H⁺","grid"', '"species":"H⁺","label":"acidity","grid"'
         )
-        variable = self.parse(text).independent_variable
+        variable = parse_input(text).independent_variable
         self.assertEqual(variable.label, "acidity")
         self.assertEqual(variable.species, "H⁺")
 
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input.json5"
-            path.write_text(
-                '{"species":{"OH⁻":{"charge":-1}},'
-                '"reactions":{},"phases":{},"initial_amounts":{},'
-                '"independent_variable":{"species":"OH⁻","grid":[0.0,14.0,1.0]}}',
-                encoding="utf-8",
-            )
-            variable = EquilibriumInput(path).independent_variable
+        variable = parse_input(
+            '{"species":{"OH⁻":{"charge":-1}},'
+            '"reactions":{},"phases":{},"initial_amounts":{},'
+            '"independent_variable":{"species":"OH⁻","grid":[0.0,14.0,1.0]}}'
+        ).independent_variable
         self.assertEqual(variable.label, "pOH")
 
     def test_independent_variable_species_must_be_declared(self):
         missing = base_input().replace('"species":"H⁺"', '"species":"OH⁻"')
         with self.assertRaisesRegex(ValueError, "not declared"):
-            self.parse(missing)
+            parse_input(missing)
 
         selected = base_input().replace('"species":"H⁺"', '"species":"A"')
         self.assertEqual(
-            self.parse(selected).independent_variable.species,
+            parse_input(selected).independent_variable.species,
             "A",
         )
 
@@ -366,28 +355,28 @@ class ParserTests(unittest.TestCase):
             with self.subTest(message=message):
                 text = base_input().replace(old, new)
                 with self.assertRaisesRegex(ValueError, message):
-                    self.parse(text)
+                    parse_input(text)
 
     def test_display_species_defaults_to_all_declared_species(self):
-        equilibrium = self.parse(base_input())
+        equilibrium = parse_input(base_input())
         self.assertEqual(equilibrium.display_species, ("A", "H⁺"))
 
     def test_display_species_keeps_the_configured_subset_and_order(self):
-        equilibrium = self.parse(
+        equilibrium = parse_input(
             self.with_display(base_input(), '["H⁺", "A"]')
         )
         self.assertEqual(equilibrium.display_species, ("H⁺", "A"))
 
     def test_display_species_must_reference_declared_aqueous_species(self):
         with self.assertRaisesRegex(ValueError, "not a declared aqueous species"):
-            self.parse(self.with_display(base_input(), '["missing"]'))
+            parse_input(self.with_display(base_input(), '["missing"]'))
 
         text = base_input(
             phases='{"P":{"k":2.0,"nu":{"P":-1,"A":1}}}',
             amounts='{"A":0.1,"P":0.1}',
         )
         with self.assertRaisesRegex(ValueError, "not a phase"):
-            self.parse(self.with_display(text, '["P"]'))
+            parse_input(self.with_display(text, '["P"]'))
 
     def test_display_species_must_be_a_nonempty_unique_string_list(self):
         cases = [
@@ -398,7 +387,7 @@ class ParserTests(unittest.TestCase):
         ]
         for value, exception, message in cases:
             with self.subTest(value=value), self.assertRaisesRegex(exception, message):
-                    self.parse(self.with_display(base_input(), value))
+                    parse_input(self.with_display(base_input(), value))
 
 
 if __name__ == "__main__":

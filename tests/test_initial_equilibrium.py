@@ -12,10 +12,15 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 from pHES.__main__ import main
-from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
-from tests.fixtures import CACO3_INPUT, H2A_INPUT, parse_input
+from tests.fixtures import (
+    CACO3_INPUT,
+    H2A_INPUT,
+    finite_amount,
+    net_charge,
+    parse_input,
+)
 
 BOTH_ADJUSTERS = (
     '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}},'
@@ -47,26 +52,19 @@ def acid_input(
     )
 
 
-def parse_text(text: str) -> EquilibriumInput:
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "input.json5"
-        path.write_text(text, encoding="utf-8")
-        return EquilibriumInput(path)
-
-
 class InitialMarkerInputTests(unittest.TestCase):
     def test_mark_initial_is_an_optional_strict_boolean(self):
-        self.assertFalse(parse_text(acid_input()).mark_initial)
-        self.assertTrue(parse_text(acid_input(mark="true")).mark_initial)
-        self.assertFalse(parse_text(acid_input(mark="false")).mark_initial)
+        self.assertFalse(parse_input(acid_input()).mark_initial)
+        self.assertTrue(parse_input(acid_input(mark="true")).mark_initial)
+        self.assertFalse(parse_input(acid_input(mark="false")).mark_initial)
         for value in ("1", '"true"', "null"):
             with self.subTest(value=value), self.assertRaises(TypeError):
-                parse_text(acid_input(mark=value))
+                parse_input(acid_input(mark=value))
 
 
 class InitialEquilibriumTests(unittest.TestCase):
     def test_closed_state_is_always_the_origin_of_the_results(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             acid_input(grid=(0.1, 2.1, 0.4), adjusters=BOTH_ADJUSTERS)
         )
         solver = EquilibriumSolver(equilibrium)
@@ -83,23 +81,15 @@ class InitialEquilibriumTests(unittest.TestCase):
         ) if any(value > initial.value for value in scan) else math.inf)
         self.assertAlmostEqual(initial.concentrations["H⁺"], 0.1, places=10)
         self.assertAlmostEqual(initial.concentrations["Cl⁻"], 0.1, places=10)
-        charge = sum(
-            equilibrium.species[name].charge * concentration
-            for name, concentration in initial.concentrations.items()
-        )
-        self.assertLess(abs(charge), 1e-12)
+        self.assertLess(abs(net_charge(equilibrium.species, initial)), 1e-12)
 
         at_two = solver.solve_at(2.0)
         self.assertEqual(at_two.adjuster, "NaOH")
         self.assertGreater(at_two.dose, 0.0)
-        charge = sum(
-            equilibrium.species[name].charge * concentration
-            for name, concentration in at_two.concentrations.items()
-        )
-        self.assertLess(abs(charge), 1e-12)
+        self.assertLess(abs(net_charge(equilibrium.species, at_two)), 1e-12)
 
     def test_no_configured_adjuster_returns_only_the_closed_point(self):
-        solver = EquilibriumSolver(parse_text(acid_input(grid=(0.0, 14.0, 0.5))))
+        solver = EquilibriumSolver(parse_input(acid_input(grid=(0.0, 14.0, 0.5))))
         initial = solver.solve_initial()
         scan = solver.solve()
         self.assertEqual(len(scan), 1)
@@ -111,7 +101,7 @@ class InitialEquilibriumTests(unittest.TestCase):
             '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}}}'
         )
         solver = EquilibriumSolver(
-            parse_text(
+            parse_input(
                 acid_input(
                     grid=(0.0, 2.0, 0.5),
                     adjusters=only_decrease,
@@ -125,7 +115,7 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertNotIn(2.0, scan)
 
     def test_initial_state_reports_the_configured_variable(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             acid_input(variable="OH⁻", label="pOH", grid=(0.0, 14.0, 0.5))
         )
         initial = EquilibriumSolver(equilibrium).solve_initial()
@@ -135,7 +125,7 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertAlmostEqual(initial.concentrations["H⁺"], 0.1, places=10)
 
     def test_pure_water_with_no_finite_solute_reaches_neutrality(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1}},'
             '"reactions":{},'
             '"phases":{"water":{"k":1e-14,'
@@ -166,19 +156,15 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertLess(initial.value, 10.0)
         solid = initial.phases["CaCO3(s)"]
         self.assertEqual(solid.status, "present")
-        assert solid.amount is not None
+        solid_amount = finite_amount(solid)
         self.assertTrue(
             math.isclose(
-                solid.amount + initial.concentrations["Ca²⁺"],
+                solid_amount + initial.concentrations["Ca²⁺"],
                 0.01,
                 rel_tol=1e-9,
             )
         )
-        charge = sum(
-            equilibrium.species[name].charge * concentration
-            for name, concentration in initial.concentrations.items()
-        )
-        self.assertLess(abs(charge), 1e-12)
+        self.assertLess(abs(net_charge(equilibrium.species, initial)), 1e-12)
 
     def test_initial_coordinate_may_lie_outside_the_configured_grid(self):
         cases = (
@@ -187,7 +173,7 @@ class InitialEquilibriumTests(unittest.TestCase):
         )
         for amount, grid in cases:
             with self.subTest(amount=amount, grid=grid):
-                equilibrium = parse_text(
+                equilibrium = parse_input(
                     acid_input(
                         amount=amount,
                         grid=grid,
@@ -213,7 +199,7 @@ class InitialEquilibriumTests(unittest.TestCase):
 
 class InitialMarkerVisualizationTests(unittest.TestCase):
     def test_plot_marks_initial_state_without_changing_the_results(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             acid_input(grid=(0.1, 2.1, 0.4), adjusters=BOTH_ADJUSTERS)
         )
         solver = EquilibriumSolver(equilibrium)
@@ -247,7 +233,7 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
             plt.close(figure)
 
     def test_plot_does_not_add_a_redundant_vertical_line_for_a_single_point(self):
-        equilibrium = parse_text(acid_input())
+        equilibrium = parse_input(acid_input())
         solver = EquilibriumSolver(equilibrium)
         scan = solver.solve()
         self.assertEqual(len(scan), 1)
@@ -259,7 +245,7 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
             plt.close(figure)
 
     def test_plot_rejects_an_initial_state_outside_the_plotted_range(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             acid_input(
                 grid=(0.0, 2.0, 0.5),
                 mark="true",
@@ -274,13 +260,13 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
             plot_speciation(results, initial_state=initial)
 
     def test_plot_rejects_an_initial_state_with_a_different_variable(self):
-        equilibrium = parse_text(
+        equilibrium = parse_input(
             acid_input(grid=(0.0, 2.0, 0.5), adjusters=BOTH_ADJUSTERS)
         )
         solver = EquilibriumSolver(equilibrium)
         results = solver.solve()
         initial = EquilibriumSolver(
-            parse_text(
+            parse_input(
                 acid_input(variable="OH⁻", label="pOH", grid=(0.0, 14.0, 0.5))
             )
         ).solve_initial()
@@ -290,22 +276,25 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
 
 
 class InitialMarkerCliTests(unittest.TestCase):
-    def test_cli_passes_the_closed_initial_state_to_the_plot(self):
+    def run_cli(self, text):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
-            path.write_text(
-                acid_input(
-                    grid=(0.0, 2.0, 0.5),
-                    mark="true",
-                    adjusters=BOTH_ADJUSTERS,
-                ),
-                encoding="utf-8",
-            )
+            path.write_text(text, encoding="utf-8")
             with (
                 patch("pHES.__main__.plot_speciation") as plot,
-                patch("pHES.__main__.plt.show"),
+                patch("pHES.__main__.plt.show") as show,
             ):
                 main([str(path)])
+        return plot, show
+
+    def test_cli_passes_the_closed_initial_state_to_the_plot(self):
+        plot, _ = self.run_cli(
+            acid_input(
+                grid=(0.0, 2.0, 0.5),
+                mark="true",
+                adjusters=BOTH_ADJUSTERS,
+            )
+        )
 
         initial = plot.call_args.kwargs["initial_state"]
         self.assertIsNotNone(initial)
@@ -315,29 +304,14 @@ class InitialMarkerCliTests(unittest.TestCase):
         self.assertIn(initial.value, plot.call_args.args[0])
 
     def test_cli_omits_the_initial_marker_without_mark_initial(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input.json5"
-            path.write_text(acid_input(), encoding="utf-8")
-            with (
-                patch("pHES.__main__.plot_speciation") as plot,
-                patch("pHES.__main__.plt.show"),
-            ):
-                main([str(path)])
+        plot, _ = self.run_cli(acid_input())
 
         self.assertIsNone(plot.call_args.kwargs["initial_state"])
 
     def test_cli_still_plots_the_closed_state_outside_the_grid(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input.json5"
-            path.write_text(
-                acid_input(amount=0.003, grid=(0.0, 3.0, 1.1), mark="true"),
-                encoding="utf-8",
-            )
-            with (
-                patch("pHES.__main__.plot_speciation") as plot,
-                patch("pHES.__main__.plt.show") as show,
-            ):
-                main([str(path)])
+        plot, show = self.run_cli(
+            acid_input(amount=0.003, grid=(0.0, 3.0, 1.1), mark="true")
+        )
 
         results = plot.call_args.args[0]
         self.assertEqual(len(results), 1)

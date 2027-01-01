@@ -1,40 +1,10 @@
 import math
-import tempfile
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
-from pHES.grid import IndependentVariable, point_count
-from pHES.parser import EquilibriumInput, Phase, Reaction, Species
+from pHES.grid import point_count
+from pHES.parser import Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
-
-DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
-
-
-def make_equilibrium(
-    species,
-    reactions,
-    initial_amounts,
-    phases=None,
-    variable=DEFAULT_VARIABLE,
-):
-    species = dict(species)
-    if variable.species not in species:
-        species[variable.species] = Species(
-            1 if variable.species == "H⁺" else 0
-        )
-    # The solver only relies on these attributes; parser tests cover file loading.
-    return cast(
-        EquilibriumInput,
-        SimpleNamespace(
-            species=species,
-            reactions=reactions,
-            phases={} if phases is None else phases,
-            initial_amounts=initial_amounts,
-            independent_variable=variable,
-        ),
-    )
+from tests.fixtures import finite_amount, parse_input, solver_input
 
 
 class NumericBoundsTests(unittest.TestCase):
@@ -45,10 +15,7 @@ class NumericBoundsTests(unittest.TestCase):
             '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
             '"independent_variable":{"species":"H⁺","grid":[0.0,14.0,1.0]}}'
         ).replace(*replacement)
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input.json5"
-            path.write_text(text, encoding="utf-8")
-            return EquilibriumInput(path)
+        return parse_input(text)
 
     def test_sample_limit_is_checked_before_allocating(self):
         with self.assertRaisesRegex(ValueError, "at most 10000 points"):
@@ -72,10 +39,10 @@ class NumericBoundsTests(unittest.TestCase):
     def test_large_and_small_positive_amounts(self):
         for total in (1e50, 1e-50, 1e100, 1e-100):
             with self.subTest(total=total):
-                equilibrium = make_equilibrium(
+                equilibrium = solver_input(
                     {"A": Species(0), "B": Species(0)},
-                    {"K": Reaction(1.0, {"A": -1, "B": 1})},
                     {"A": total},
+                    reactions={"K": Reaction(1.0, {"A": -1, "B": 1})},
                 )
                 concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
                 self.assertTrue(
@@ -90,10 +57,10 @@ class NumericBoundsTests(unittest.TestCase):
                 )
 
     def test_coupled_extreme_species(self):
-        equilibrium = make_equilibrium(
+        equilibrium = solver_input(
             {"A": Species(0), "B": Species(0)},
-            {"K": Reaction(1e-100, {"A": -1, "B": 1})},
             {"A": 1e50},
+            reactions={"K": Reaction(1e-100, {"A": -1, "B": 1})},
         )
         concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertTrue(
@@ -120,15 +87,16 @@ class NumericBoundsTests(unittest.TestCase):
         }
         for total in (1e30, 1e-30):
             with self.subTest(total=total):
-                equilibrium = make_equilibrium(
-                    species, {}, {"AgCl(s)": total}, {"AgCl(s)": phase}
+                equilibrium = solver_input(
+                    species,
+                    {"AgCl(s)": total},
+                    phases={"AgCl(s)": phase},
                 )
                 state = EquilibriumSolver(equilibrium).solve_initial()
                 phase_state = state.phases["AgCl(s)"]
                 if total > 1e-10:
                     self.assertEqual(phase_state.status, "present")
-                    amount = phase_state.amount
-                    assert amount is not None
+                    amount = finite_amount(phase_state)
                     self.assertTrue(
                         math.isclose(
                             state.concentrations["Ag+"] + amount,
@@ -157,8 +125,10 @@ class NumericBoundsTests(unittest.TestCase):
         for k in (1e-100, 1.8e-10, 1e100):
             with self.subTest(k=k):
                 phase = Phase(k, {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1})
-                equilibrium = make_equilibrium(
-                    species, {}, {"AgCl(s)": float("inf")}, {"AgCl(s)": phase}
+                equilibrium = solver_input(
+                    species,
+                    {"AgCl(s)": float("inf")},
+                    phases={"AgCl(s)": phase},
                 )
                 state = EquilibriumSolver(equilibrium).solve_initial()
                 self.assertEqual(state.phases["AgCl(s)"].status, "excess")
