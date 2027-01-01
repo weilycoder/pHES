@@ -187,6 +187,18 @@ class SolverInputTests(unittest.TestCase):
             path.write_text("{", encoding="utf-8")
             self.assert_cli_error(path, "bad.json5")
 
+    def test_cli_reports_unneutral_input_without_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unneutral.json5"
+            path.write_text(
+                '{"species":{"H⁺":{"charge":1},"A⁻":{"charge":-1}},'
+                '"reactions":{},"phases":{},'
+                '"initial_amounts":{"H⁺":0.1,"A⁻":0.0},'
+                '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}',
+                encoding="utf-8",
+            )
+            self.assert_cli_error(path, "not electrically neutral")
+
     def test_cli_reports_solver_error_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "infeasible.json5"

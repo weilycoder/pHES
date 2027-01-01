@@ -170,7 +170,7 @@ $$
 
 该相始终存在，所以始终满足 $[\mathrm{H^+}]\,[\mathrm{OH^-}] = k$。若自变量物种是 `H⁺`，可由该式求得 `OH⁻`；若自变量物种是 `OH⁻`，则由该式求得 `H⁺`。
 
-纯相活度固定为 $1$，水不作为浓度因子进入质量作用乘积。模型不施加电中性方程：`charge` 会被校验和保存，但不参与求解。改变自变量通常需要未建模的酸、碱或反离子；足量相也可以引入未建模的反离子，所以仅对水溶液物种施加电中性会与本模型不一致。
+纯相活度固定为 $1$，水不作为浓度因子进入质量作用乘积。普通扫描模型不把电中性作为求解方程，也不要求扫描得到的每个点都电中性；`charge` 用于输入一致性校验。改变自变量仍然可以表示加入未建模的调 pH 酸碱，但输入的初始投入、均相反应和纯相反应本身必须电荷一致，具体规则见下文的“输入电荷一致性校验”。
 
 ### 均相反应
 
@@ -315,6 +315,31 @@ figure.savefig("speciation.png")
 | `excess` | `amount` 为 `None` | 初始量为 `"inf"`，相始终存在。 |
 
 `saturation_index` 是自然对数 $\ln(Q/k)$。现在所有已声明水溶液物种都有数值浓度，所以返回状态中的 `saturation_index` 总是数值，不再是 `None`。`EquilibriumState.value` 记录当前自变量坐标值，`EquilibriumState.variable` 记录其名称。`plot_speciation` 接受两种结果形式：带相态的结构化状态，以及 `{坐标值: {物种名: 浓度}}` 浓度映射；直接传入 `states` 时使用 `state.variable` 作为横轴名称并绘制 `state.concentrations`，绘制普通映射时默认横轴为 `Independent variable`，也可用关键字参数 `xlabel` 指定名称。关键字参数 `species` 可传入要显示的水溶液物种名序列；省略时绘制传入结果中的全部物种，若名称不在结果中则报错。
+
+### 输入电荷一致性校验
+
+`EquilibriumInput` 在读取输入文件末尾自动检查电荷一致性；CLI 和所有通过解析器加载的输入都会执行这些检查。规则是：
+
+- 每个均相反应和纯相溶解反应都电荷守恒；纯相按中性处理，因此带电的足量相不能作为离子储库。
+- 所有有限初始投入的总电荷为零。允许的浮点舍入误差不超过总绝对电荷的 $10^{-12}$。
+- 初始投入中的反离子必须显式声明；校验失败时会报错，不会自动补充未声明的离子。
+
+这些规则限制的是输入本身，并不是新增的电中性求解方程。普通扫描仍通过自变量表示未建模的调 pH 作用，无需让扫描中的每个状态都电中性。
+
+`pHES.constraints.validate_charge_balance` 是解析器调用的电荷检查函数。直接以 Python 构造封闭体系模型时，可以使用 `validate_charge_balance_constraints`；它会先按无固定物种推导守恒约束，再执行相同的电荷检查，并返回 `EquilibriumConstraints`。例如：
+
+```python
+from pHES.constraints import validate_charge_balance_constraints
+
+constraints = validate_charge_balance_constraints(
+    equilibrium.species,
+    equilibrium.reactions,
+    equilibrium.phases,
+    equilibrium.initial_amounts,
+)
+```
+
+该封闭体系入口只校验并推导守恒约束，不会求解 pH，也不会把普通 `EquilibriumSolver` 的扫描模式切换成电荷平衡模式。
 
 ## 项目结构
 

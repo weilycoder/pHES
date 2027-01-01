@@ -1,7 +1,7 @@
 """Validate and size the sampling grid for the independent variable."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 MAX_VARIABLE_POINTS = 10_000
 

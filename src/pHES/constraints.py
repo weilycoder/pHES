@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -183,3 +184,85 @@ def validate_constraints(
         finite_phases=tuple(finite_phases),
         excess_phases=tuple(excess_phases),
     )
+
+
+def validate_charge_balance(
+    species: dict[str, Species],
+    reactions: dict[str, Reaction],
+    phases: dict[str, Phase],
+    initial_amounts: dict[str, float],
+) -> None:
+    """Validate the charge consistency of parsed model records.
+
+    Every homogeneous and dissolution reaction must conserve charge, each pure
+    phase is treated as neutral, and finite initial additions must have zero net
+    charge. Unknown participants are left for the structural validator to report,
+    so this check can run before reactions and phases have been fully validated.
+    """
+    declared_species = set(species)
+    for name, reaction in reactions.items():
+        if not set(reaction.nu) <= declared_species:
+            continue
+        net_charge = sum(
+            coefficient * species[participant].charge
+            for participant, coefficient in reaction.nu.items()
+        )
+        if net_charge:
+            raise ValueError(
+                f"Reaction {name!r} is not charge-balanced: net charge {net_charge}"
+            )
+
+    for name, phase in phases.items():
+        participants = set(phase.nu) - {name}
+        if not participants <= declared_species:
+            continue
+        net_charge = sum(
+            coefficient * species[participant].charge
+            for participant, coefficient in phase.nu.items()
+            if participant in participants
+        )
+        if net_charge:
+            raise ValueError(
+                f"Dissolution reaction for phase {name!r} is not charge-balanced: "
+                f"net aqueous charge {net_charge}"
+            )
+
+    charge_terms = [
+        Fraction(species[name].charge) * Fraction.from_float(amount)
+        for name, amount in initial_amounts.items()
+        if name in species
+    ]
+    net_charge = sum(charge_terms, start=Fraction())
+    gross_charge = sum((abs(term) for term in charge_terms), start=Fraction())
+    if abs(net_charge) > gross_charge * Fraction(1, 10**12):
+        relative_charge = float(net_charge / gross_charge)
+        raise ValueError(
+            "Initial finite amounts are not electrically neutral: net charge is "
+            f"{relative_charge:.6g} of the total absolute charge; declare all "
+            "counterions explicitly"
+        )
+
+
+def validate_charge_balance_constraints(
+    species: dict[str, Species],
+    reactions: dict[str, Reaction],
+    phases: dict[str, Phase],
+    initial_amounts: dict[str, float],
+) -> EquilibriumConstraints:
+    """Validate inputs and derive closed-system, electrically neutral constraints.
+
+    The ordinary structural validation runs first. No aqueous species is fixed,
+    so its formula direction remains in the material balances; only excess phases
+    open formula directions. Charge consistency is then checked for reactions,
+    neutral pure phases, and finite initial additions. The returned constraints
+    prepare this closed system but do not prescribe how pH is solved.
+    """
+    constraints = validate_constraints(
+        species,
+        reactions,
+        phases,
+        initial_amounts,
+        fixed_species=None,
+    )
+    validate_charge_balance(species, reactions, phases, initial_amounts)
+    return constraints

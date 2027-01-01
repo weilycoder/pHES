@@ -2,6 +2,7 @@ import math
 
 import pyjson5
 
+from .constraints import validate_charge_balance
 from .grid import IndependentVariable, default_variable_label, point_count
 from .models import Phase, Reaction, Species, require_type
 
@@ -183,3 +184,10 @@ class EquilibriumInput:
 
         if data:
             raise ValueError(f"Unexpected keys in input file: {', '.join(data.keys())}")
+
+        validate_charge_balance(
+            self.species,
+            self.reactions,
+            self.phases,
+            self.initial_amounts,
+        )

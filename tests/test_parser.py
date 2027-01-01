@@ -75,6 +75,60 @@ class ParserTests(unittest.TestCase):
         equilibrium = self.parse(text)
         self.assertEqual(equilibrium.initial_amounts, {"A": 0.1, "H⁺": 0.0})
 
+    def test_parser_requires_charge_conserving_reactions(self):
+        text = (
+            '{"species":{"A⁻":{"charge":-1},"B":{"charge":0},"H⁺":{"charge":1}},'
+            '"reactions":{"leak":{"k":1.0,"nu":{"A⁻":-1,"B":1}}},'
+            '"phases":{},"initial_amounts":{"A⁻":0.0},'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
+        )
+        with self.assertRaisesRegex(
+            ValueError, "Reaction 'leak' is not charge-balanced: net charge 1"
+        ):
+            self.parse(text)
+
+    def test_parser_requires_neutral_phase_reactions(self):
+        text = (
+            '{"species":{"A⁻":{"charge":-1},"H⁺":{"charge":1}},'
+            '"reactions":{},'
+            '"phases":{"P":{"k":1.0,"nu":{"P":-1,"A⁻":1}}},'
+            '"initial_amounts":{"P":0.0},'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "Dissolution reaction for phase 'P' is not charge-balanced",
+        ):
+            self.parse(text)
+
+    def test_parser_requires_neutral_initial_amounts(self):
+        text = (
+            '{"species":{"A⁻":{"charge":-1},"H⁺":{"charge":1}},'
+            '"reactions":{},"phases":{},'
+            '"initial_amounts":{"H⁺":0.1,"A⁻":0.0},'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "Initial finite amounts are not electrically neutral.*declare all counterions",
+        ):
+            self.parse(text)
+
+    def test_parser_accepts_a_charge_balanced_salt(self):
+        text = (
+            '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1},'
+            '"HA":{"charge":0},"A⁻":{"charge":-1},"Na⁺":{"charge":1}},'
+            '"reactions":{"Ka":{"k":1e-5,"nu":{"HA":-1,"H⁺":1,"A⁻":1}}},'
+            '"phases":{"water":{"k":1e-14,"nu":{"water":-1,"H⁺":1,"OH⁻":1}}},'
+            '"initial_amounts":{"HA":0.1,"A⁻":0.1,"Na⁺":0.1,"water":"inf"},'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
+        )
+
+        equilibrium = self.parse(text)
+
+        self.assertEqual(equilibrium.initial_amounts["Na⁺"], 0.1)
+        EquilibriumSolver(equilibrium)
+
     def test_any_phase_amount_classifies_the_phase(self):
         text = base_input(
             phases=(
