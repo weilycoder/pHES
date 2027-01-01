@@ -9,19 +9,19 @@ class ExampleTests(unittest.TestCase):
     def test_calcium_carbonate_example_configures_a_display_subset(self):
         self.assertEqual(
             EquilibriumInput("examples/CaCO3.json5").display_species,
-            ("Ca2+", "H2CO3", "HCO3-", "CO3^2-"),
+            ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"),
         )
 
     def test_water_acid_example(self):
-        state = EquilibriumSolver(EquilibriumInput("examples/H2A.json5")).solve_at(7.0)
+        state = EquilibriumSolver(EquilibriumInput("examples/H₂A.json5")).solve_at(7.0)
         self.assertEqual(state.phases["water"].status, "excess")
-        self.assertAlmostEqual(state.concentrations["H+"], 1e-7, places=15)
-        self.assertAlmostEqual(state.concentrations["OH-"], 1e-7, places=15)
+        self.assertAlmostEqual(state.concentrations["H⁺"], 1e-7, places=15)
+        self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-7, places=15)
         self.assertTrue(
             math.isclose(
                 sum(
                     state.concentrations[name]
-                    for name in ("H2A", "HA-", "A2-")
+                    for name in ("H₂A", "HA⁻", "A²⁻")
                 ),
                 0.1,
                 rel_tol=1e-10,
@@ -38,16 +38,16 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(low_ph.phases["CaCO3(s)"].status, "exhausted")
         self.assertEqual(low_ph.phases["CaCO3(s)"].amount, 0.0)
         self.assertLess(low_ph.phases["CaCO3(s)"].saturation_index, -1.0)
-        self.assertAlmostEqual(low_ph.concentrations["Ca2+"], 0.01, places=10)
+        self.assertAlmostEqual(low_ph.concentrations["Ca²⁺"], 0.01, places=10)
 
         solid = high_ph.phases["CaCO3(s)"]
         self.assertEqual(solid.status, "present")
         self.assertGreater(solid.amount, 0.0)
         self.assertAlmostEqual(solid.saturation_index, 0.0, places=8)
-        self.assertLess(high_ph.concentrations["Ca2+"], 0.01 / 10)
+        self.assertLess(high_ph.concentrations["Ca²⁺"], 0.01 / 10)
         self.assertTrue(
             math.isclose(
-                high_ph.concentrations["Ca2+"] + solid.amount,
+                high_ph.concentrations["Ca²⁺"] + solid.amount,
                 0.01,
                 rel_tol=1e-9,
             )
@@ -55,7 +55,7 @@ class ExampleTests(unittest.TestCase):
         for state in (low_ph, high_ph):
             total_carbon = sum(
                 state.concentrations[name]
-                for name in ("H2CO3", "HCO3-", "CO3^2-")
+                for name in ("H₂CO₃", "HCO₃⁻", "CO₃²⁻")
             )
             self.assertTrue(
                 math.isclose(
@@ -67,7 +67,7 @@ class ExampleTests(unittest.TestCase):
             self.assertEqual(state.phases["water"].status, "excess")
 
     def test_poh_example_matches_ph_example_at_the_same_solution(self):
-        acid = EquilibriumSolver(EquilibriumInput("examples/H2A.json5"))
+        acid = EquilibriumSolver(EquilibriumInput("examples/H₂A.json5"))
         base = EquilibriumSolver(EquilibriumInput("examples/H2A_pOH.json5"))
         for ph in (2.0, 7.0, 12.0):
             with self.subTest(ph=ph):

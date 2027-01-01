@@ -7,7 +7,7 @@ import numpy as np
 
 from .models import Phase, Reaction, Species
 
-H_PLUS = "H+"
+H_PLUS = "H⁺"
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,7 @@ def validate_constraints(
 
     for name, record in species.items():
         if name == H_PLUS and record.components:
-            raise ValueError("H+ cannot contain components")
+            raise ValueError("H⁺ cannot contain components")
 
     for name, reaction in reactions.items():
         bad_phases = set(reaction.nu) & set(phases)

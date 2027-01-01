@@ -14,12 +14,12 @@ def make_equilibrium(
     reactions,
     initial_amounts,
     phases=None,
-    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+    variable=IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0)),
 ):
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(
-            1 if variable.species == "H+" else 0, {}
+            1 if variable.species == "H⁺" else 0, {}
         )
     return SimpleNamespace(
         species=species,
@@ -34,9 +34,9 @@ class NumericBoundsTests(unittest.TestCase):
     def parse_with(self, replacement):
         text = (
             '{"species":{"A":{"charge":0,"components":{"A":1}},'
-            '"H+":{"charge":1,"components":{}}},'
+            '"H⁺":{"charge":1,"components":{}}},'
             '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
-            '"independent_variable":{"species":"H+","grid":[0.0,14.0,1.0]}}'
+            '"independent_variable":{"species":"H⁺","grid":[0.0,14.0,1.0]}}'
         ).replace(*replacement)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"

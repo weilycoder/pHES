@@ -1,32 +1,32 @@
 {
   "species": {
-    "H+": { "charge": 1, "components": {} },
-    "OH-": { "charge": -1, "components": {} },
-    "H2A": { "charge": 0, "components": { "A": 1 } },
-    "HA-": { "charge": -1, "components": { "A": 1 } },
-    "A2-": { "charge": -2, "components": { "A": 1 } },
+    "H⁺": { "charge": 1, "components": {} },
+    "OH⁻": { "charge": -1, "components": {} },
+    "H₂A": { "charge": 0, "components": { "A": 1 } },
+    "HA⁻": { "charge": -1, "components": { "A": 1 } },
+    "A²⁻": { "charge": -2, "components": { "A": 1 } },
   },
   "reactions": {
-    // H2A <-> H+ + HA-
-    "Ka1": { "k": 4.2e-07, "nu": { "H2A": -1, "H+": 1, "HA-": 1 } },
-    // HA- <-> H+ + A2-
-    "Ka2": { "k": 5.6e-11, "nu": { "HA-": -1, "H+": 1, "A2-": 1 } },
+    // H₂A ⇌ H⁺ + HA⁻
+    "Ka1": { "k": 4.2e-07, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
+    // HA⁻ ⇌ H⁺ + A²⁻
+    "Ka2": { "k": 5.6e-11, "nu": { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
   },
   "phases": {
     // Water is an always-present solvent phase. Its reaction constant replaces Kw.
     "water": {
       "k": 1.0e-14,
       "components": {},
-      "nu": { "water": -1, "H+": 1, "OH-": 1 },
+      "nu": { "water": -1, "H⁺": 1, "OH⁻": 1 },
     },
   },
   "initial_amounts": {
-    "H2A": 0.1,
+    "H₂A": 0.1,
     "water": "inf",
   },
-  "display_species": ["H2A", "HA-", "A2-"],
+  "display_species": ["H₂A", "HA⁻", "A²⁻"],
   "independent_variable": {
-    "species": "H+",
+    "species": "H⁺",
     "label": "pH",
     "grid": [0.0, 14.0, 0.1],
   },

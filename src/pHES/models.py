@@ -50,10 +50,10 @@ def _stoichiometry(nu: dict[str, int]) -> dict[str, int]:
 
 
 def _forbid_ion_components(components: dict[str, int]) -> None:
-    if "H+" in components:
-        raise ValueError("Species and phases cannot contain H+ as a component")
-    if "OH-" in components:
-        raise ValueError("Species and phases cannot contain OH- as a component")
+    if "H⁺" in components:
+        raise ValueError("Species and phases cannot contain H⁺ as a component")
+    if "OH⁻" in components:
+        raise ValueError("Species and phases cannot contain OH⁻ as a component")
 
 
 class Species:

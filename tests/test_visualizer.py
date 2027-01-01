@@ -13,7 +13,7 @@ from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
 
-EXAMPLE = "examples/H2A.json5"
+EXAMPLE = "examples/H₂A.json5"
 
 
 class VisualizerTests(unittest.TestCase):
@@ -22,9 +22,9 @@ class VisualizerTests(unittest.TestCase):
         figure, axes = plot_speciation(states, log_scale=False)
         self.assertEqual(len(axes.lines), len(next(iter(states.values())).concentrations))
         labels = [line.get_label() for line in axes.lines]
-        self.assertIn("H+", labels)
-        self.assertIn("OH-", labels)
-        self.assertIn("H2A", labels)
+        self.assertIn("H⁺", labels)
+        self.assertIn("OH⁻", labels)
+        self.assertIn("H₂A", labels)
         plt.close(figure)
 
     def test_plot_still_accepts_plain_concentration_mappings(self):
@@ -50,9 +50,9 @@ class VisualizerTests(unittest.TestCase):
 
     def test_plot_only_draws_the_configured_species_in_order(self):
         states = EquilibriumSolver(EquilibriumInput(EXAMPLE)).solve()
-        figure, axes = plot_speciation(states, species=("HA-", "H2A"))
+        figure, axes = plot_speciation(states, species=("HA⁻", "H₂A"))
         self.assertEqual(
-            [line.get_label() for line in axes.lines], ["HA-", "H2A"]
+            [line.get_label() for line in axes.lines], ["HA⁻", "H₂A"]
         )
         plt.close(figure)
 
@@ -73,10 +73,10 @@ class VisualizerTests(unittest.TestCase):
     def test_cli_passes_the_configured_display_species_to_plot(self):
         text = (
             '{"species":{"A":{"charge":0,"components":{"A":1}},'
-            '"H+":{"charge":1,"components":{}}},"reactions":{},'
+            '"H⁺":{"charge":1,"components":{}}},"reactions":{},'
             '"phases":{},"initial_amounts":{"A":0.1},'
             '"display_species":["A"],'
-            '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"

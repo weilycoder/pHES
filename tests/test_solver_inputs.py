@@ -17,12 +17,12 @@ def model(
     reactions=None,
     phases=None,
     initial_amounts=None,
-    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+    variable=IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0)),
 ):
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(
-            1 if variable.species == "H+" else 0, {}
+            1 if variable.species == "H⁺" else 0, {}
         )
     return SimpleNamespace(
         species=species,
@@ -49,7 +49,7 @@ class SolverInputTests(unittest.TestCase):
         concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
         self.assertEqual(concentrations["A"], 0.0)
         self.assertEqual(concentrations["B"], 0.0)
-        self.assertAlmostEqual(concentrations["H+"], 1e-7, places=15)
+        self.assertAlmostEqual(concentrations["H⁺"], 1e-7, places=15)
 
     def test_underdetermined_species_are_rejected_before_solving(self):
         equilibrium = model(
@@ -60,7 +60,7 @@ class SolverInputTests(unittest.TestCase):
             EquilibriumSolver(equilibrium)
 
     def test_component_free_species_without_water_is_underdetermined(self):
-        equilibrium = model({"OH-": Species(-1, {})})
+        equilibrium = model({"OH⁻": Species(-1, {})})
         with self.assertRaisesRegex(ValueError, "Insufficient independent equilibrium constraints"):
             EquilibriumSolver(equilibrium)
 
@@ -110,15 +110,15 @@ class SolverInputTests(unittest.TestCase):
     def test_fixed_hydrogen_ion_is_available_to_mass_action(self):
         equilibrium = model(
             {
-                "H+": Species(1, {}),
+                "H⁺": Species(1, {}),
                 "HA": Species(0, {"A": 1}),
                 "A-": Species(-1, {"A": 1}),
             },
-            {"Ka": Reaction(1e-5, {"HA": -1, "H+": 1, "A-": 1})},
+            {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
             initial_amounts={"HA": 0.1},
         )
         state = EquilibriumSolver(equilibrium).solve_at(7.0)
-        self.assertAlmostEqual(state.concentrations["H+"], 1e-7, places=15)
+        self.assertAlmostEqual(state.concentrations["H⁺"], 1e-7, places=15)
         self.assertTrue(
             math.isclose(
                 state.concentrations["A-"], 0.1 * 1e-5 / (1e-5 + 1e-7), rel_tol=1e-9
@@ -133,12 +133,12 @@ class SolverInputTests(unittest.TestCase):
     def test_water_phase_is_required_to_determine_hydroxide(self):
         equilibrium = model(
             {
-                "H+": Species(1, {}),
-                "OH-": Species(-1, {}),
+                "H⁺": Species(1, {}),
+                "OH⁻": Species(-1, {}),
                 "HA": Species(0, {"A": 1}),
                 "A-": Species(-1, {"A": 1}),
             },
-            {"Ka": Reaction(1e-5, {"HA": -1, "H+": 1, "A-": 1})},
+            {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
             initial_amounts={"HA": 0.1},
         )
         with self.assertRaisesRegex(ValueError, "Insufficient independent equilibrium constraints"):
@@ -179,9 +179,9 @@ class SolverInputTests(unittest.TestCase):
             path.write_text(
                 '{"species":{"A":{"charge":0,"components":{"A":1}},'
                 '"B":{"charge":0,"components":{"A":1}},'
-                '"H+":{"charge":1,"components":{}}},"reactions":{},'
+                '"H⁺":{"charge":1,"components":{}}},"reactions":{},'
                 '"phases":{},"initial_amounts":{"A":0.1},'
-                '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}',
+                '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}',
                 encoding="utf-8",
             )
             self.assert_cli_error(path, "Insufficient independent equilibrium constraints")

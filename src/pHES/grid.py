@@ -16,9 +16,9 @@ class IndependentVariable:
 
 
 def default_variable_label(species: str) -> str:
-    if species == "H+":
+    if species == "H⁺":
         return "pH"
-    if species == "OH-":
+    if species == "OH⁻":
         return "pOH"
     return f"p{species}"
 

@@ -6,17 +6,17 @@ from pHES.parser import EquilibriumInput, Phase, Species
 from pHES.solver import EquilibriumSolver
 
 WATER_PHASE = (
-    '"water":{"k":1e-14,"components":{},"nu":{"water":-1,"H+":1,"OH-":1}}'
+    '"water":{"k":1e-14,"components":{},"nu":{"water":-1,"H⁺":1,"OH⁻":1}}'
 )
 
 
 def base_input(*, phases='{}', amounts='{"A":0.1}'):
     return (
         '{"species":{"A":{"charge":0,"components":{"A":1}},'
-        '"H+":{"charge":1,"components":{}}},'
+        '"H⁺":{"charge":1,"components":{}}},'
         '"reactions":{},'
         f'"phases":{phases},"initial_amounts":{amounts},'
-        '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}'
+        '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
     )
 
 
@@ -74,9 +74,9 @@ class ParserTests(unittest.TestCase):
 
     def test_component_free_species_cannot_have_an_initial_amount(self):
         text = (
-            '{"species":{"H+":{"charge":1,"components":{}}},'
-            '"reactions":{},"phases":{},"initial_amounts":{"H+":0.0},'
-            '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}'
+            '{"species":{"H⁺":{"charge":1,"components":{}}},'
+            '"reactions":{},"phases":{},"initial_amounts":{"H⁺":0.0},'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
         with self.assertRaisesRegex(ValueError, "Species without components"):
             self.parse(text)
@@ -89,7 +89,7 @@ class ParserTests(unittest.TestCase):
                 base_input(
                     phases=(
                         f"{{{WATER_PHASE},"
-                        '"other":{"k":1e-12,"components":{},"nu":{"other":-1,"H+":1,"OH-":1}}}'
+                        '"other":{"k":1e-12,"components":{},"nu":{"other":-1,"H⁺":1,"OH⁻":1}}}'
                     ),
                     amounts='{"A":0.1,"water":"inf","other":"inf"}',
                 )
@@ -97,22 +97,22 @@ class ParserTests(unittest.TestCase):
 
     def test_water_phase_requires_a_declared_hydroxide(self):
         text = base_input(phases=f"{{{WATER_PHASE}}}", amounts='{"A":0.1,"water":"inf"}')
-        with self.assertRaisesRegex(ValueError, "references unknown species: OH-"):
+        with self.assertRaisesRegex(ValueError, "references unknown species: OH⁻"):
             EquilibriumSolver(self.parse(text))
 
     def test_water_phase_replaces_kw_parameter(self):
         text = (
-            '{"species":{"H+":{"charge":1,"components":{}},'
-            '"OH-":{"charge":-1,"components":{}},'
+            '{"species":{"H⁺":{"charge":1,"components":{}},'
+            '"OH⁻":{"charge":-1,"components":{}},'
             '"HA":{"charge":0,"components":{"A":1}},'
             '"A-":{"charge":-1,"components":{"A":1}}},'
-            '"reactions":{"Ka":{"k":1e-5,"nu":{"HA":-1,"H+":1,"A-":1}}},'
+            '"reactions":{"Ka":{"k":1e-5,"nu":{"HA":-1,"H⁺":1,"A-":1}}},'
             f'"phases":{{{WATER_PHASE}}},'
             '"initial_amounts":{"HA":0.1,"water":"inf"},'
-            '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}'
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
         state = EquilibriumSolver(self.parse(text)).solve_at(7.0)
-        self.assertAlmostEqual(state.concentrations["OH-"], 1e-7, places=15)
+        self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-7, places=15)
         self.assertEqual(state.phases["water"].status, "excess")
 
     def test_phase_definitions_are_strictly_typed_and_non_negative(self):
@@ -130,7 +130,7 @@ class ParserTests(unittest.TestCase):
 
     def test_old_root_ph_grid_is_not_accepted(self):
         text = base_input().replace(
-            '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}',
+            '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}',
             '"pH":[7.0,7.0,1.0]',
         )
         with self.assertRaisesRegex(ValueError, "unexpected keys in input file: pH"):
@@ -138,52 +138,52 @@ class ParserTests(unittest.TestCase):
 
     def test_independent_variable_label_is_derived_or_explicit(self):
         text = base_input().replace(
-            '"species":"H+","grid"', '"species":"H+","label":"acidity","grid"'
+            '"species":"H⁺","grid"', '"species":"H⁺","label":"acidity","grid"'
         )
         variable = self.parse(text).independent_variable
         self.assertEqual(variable.label, "acidity")
-        self.assertEqual(variable.species, "H+")
+        self.assertEqual(variable.species, "H⁺")
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
             path.write_text(
-                '{"species":{"OH-":{"charge":-1,"components":{}}},'
+                '{"species":{"OH⁻":{"charge":-1,"components":{}}},'
                 '"reactions":{},"phases":{},"initial_amounts":{},'
-                '"independent_variable":{"species":"OH-","grid":[0.0,14.0,1.0]}}',
+                '"independent_variable":{"species":"OH⁻","grid":[0.0,14.0,1.0]}}',
                 encoding="utf-8",
             )
             variable = EquilibriumInput(path).independent_variable
         self.assertEqual(variable.label, "pOH")
 
     def test_independent_variable_species_must_be_declared_and_component_free(self):
-        missing = base_input().replace('"species":"H+"', '"species":"OH-"')
+        missing = base_input().replace('"species":"H⁺"', '"species":"OH⁻"')
         with self.assertRaisesRegex(ValueError, "not declared"):
             self.parse(missing)
 
-        component_bearing = base_input().replace('"species":"H+"', '"species":"A"')
+        component_bearing = base_input().replace('"species":"H⁺"', '"species":"A"')
         with self.assertRaisesRegex(ValueError, "cannot contain components"):
             self.parse(component_bearing)
 
     def test_independent_variable_definition_is_strict(self):
         cases = [
             (
-                '"species":"H+","grid":[7.0,7.0,1.0]',
+                '"species":"H⁺","grid":[7.0,7.0,1.0]',
                 '"grid":[7.0,7.0,1.0]',
                 "needs species",
             ),
             (
-                '"species":"H+","grid":[7.0,7.0,1.0]',
-                '"species":"H+"',
+                '"species":"H⁺","grid":[7.0,7.0,1.0]',
+                '"species":"H⁺"',
                 "needs grid",
             ),
             (
-                '"species":"H+","grid":[7.0,7.0,1.0]',
-                '"species":"H+","grid":[7.0,7.0,1.0],"extra":1',
+                '"species":"H⁺","grid":[7.0,7.0,1.0]',
+                '"species":"H⁺","grid":[7.0,7.0,1.0],"extra":1',
                 "Unexpected keys",
             ),
             (
-                '"species":"H+","grid":[7.0,7.0,1.0]',
-                '"species":"H+","label":"","grid":[7.0,7.0,1.0]',
+                '"species":"H⁺","grid":[7.0,7.0,1.0]',
+                '"species":"H⁺","label":"","grid":[7.0,7.0,1.0]',
                 "must not be empty",
             ),
         ]
@@ -195,13 +195,13 @@ class ParserTests(unittest.TestCase):
 
     def test_display_species_defaults_to_all_declared_species(self):
         equilibrium = self.parse(base_input())
-        self.assertEqual(equilibrium.display_species, ("A", "H+"))
+        self.assertEqual(equilibrium.display_species, ("A", "H⁺"))
 
     def test_display_species_keeps_the_configured_subset_and_order(self):
         equilibrium = self.parse(
-            self.with_display(base_input(), '["H+", "A"]')
+            self.with_display(base_input(), '["H⁺", "A"]')
         )
-        self.assertEqual(equilibrium.display_species, ("H+", "A"))
+        self.assertEqual(equilibrium.display_species, ("H⁺", "A"))
 
     def test_display_species_must_reference_declared_aqueous_species(self):
         with self.assertRaisesRegex(ValueError, "not a declared aqueous species"):

@@ -14,12 +14,12 @@ def equilibrium(
     initial_amounts,
     phases=None,
     reactions=None,
-    variable=IndependentVariable("H+", "pH", (7.0, 7.0, 1.0)),
+    variable=IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0)),
 ):
     species = dict(species)
     if variable.species not in species:
         species[variable.species] = Species(
-            1 if variable.species == "H+" else 0, {}
+            1 if variable.species == "H⁺" else 0, {}
         )
     return SimpleNamespace(
         species=species,
@@ -208,8 +208,8 @@ class CoupledPhaseTests(unittest.TestCase):
     def test_ph_driven_exhaustion_and_reactivation(self):
         model = equilibrium(
             {
-                "H+": Species(1, {}),
-                "OH-": Species(-1, {}),
+                "H⁺": Species(1, {}),
+                "OH⁻": Species(-1, {}),
                 "Mg2+": Species(2, {"Mg": 1}),
             },
             {
@@ -220,15 +220,15 @@ class CoupledPhaseTests(unittest.TestCase):
                 "water": Phase(
                     1e-14,
                     {},
-                    {"water": -1, "H+": 1, "OH-": 1},
+                    {"water": -1, "H⁺": 1, "OH⁻": 1},
                 ),
                 "Mg(OH)2(s)": Phase(
                     1e-11,
                     {"Mg": 1},
-                    {"Mg(OH)2(s)": -1, "Mg2+": 1, "OH-": 2},
+                    {"Mg(OH)2(s)": -1, "Mg2+": 1, "OH⁻": 2},
                 ),
             },
-            variable=IndependentVariable("H+", "pH", (8.0, 12.0, 0.5)),
+            variable=IndependentVariable("H⁺", "pH", (8.0, 12.0, 0.5)),
         )
         states = EquilibriumSolver(model).solve()
         for ph in (8.0, 8.5, 9.0):
@@ -239,7 +239,7 @@ class CoupledPhaseTests(unittest.TestCase):
             self.assertAlmostEqual(states[ph].concentrations["Mg2+"], 0.01, places=9)
             self.assertTrue(
                 math.isclose(
-                    states[ph].concentrations["OH-"],
+                    states[ph].concentrations["OH⁻"],
                     1e-14 / (10.0 ** -ph),
                     rel_tol=1e-9,
                 )
@@ -259,7 +259,7 @@ class CoupledPhaseTests(unittest.TestCase):
             self.assertEqual(states[ph].phases["water"].status, "excess")
             self.assertTrue(
                 math.isclose(
-                    states[ph].concentrations["H+"] * states[ph].concentrations["OH-"],
+                    states[ph].concentrations["H⁺"] * states[ph].concentrations["OH⁻"],
                     1e-14,
                     rel_tol=1e-8,
                 )
