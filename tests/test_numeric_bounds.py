@@ -8,13 +8,15 @@ from pHES.grid import IndependentVariable, point_count
 from pHES.parser import EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
+DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
+
 
 def make_equilibrium(
     species,
     reactions,
     initial_amounts,
     phases=None,
-    variable=IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0)),
+    variable=DEFAULT_VARIABLE,
 ):
     species = dict(species)
     if variable.species not in species:

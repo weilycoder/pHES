@@ -7,6 +7,7 @@ from pHES.parser import Phase, Species
 from pHES.solver import EquilibriumSolver
 
 KSP_AGCL = 1.8e-10
+DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
 
 
 def equilibrium(
@@ -14,13 +15,11 @@ def equilibrium(
     initial_amounts,
     phases=None,
     reactions=None,
-    variable=IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0)),
+    variable=DEFAULT_VARIABLE,
 ):
     species = dict(species)
     if variable.species not in species:
-        species[variable.species] = Species(
-            1 if variable.species == "H⁺" else 0
-        )
+        species[variable.species] = Species(1 if variable.species == "H⁺" else 0)
     return SimpleNamespace(
         species=species,
         reactions={} if reactions is None else reactions,
@@ -96,14 +95,10 @@ class FinitePhaseTests(unittest.TestCase):
         self.assertEqual(phase.status, "present")
         self.assertGreater(phase.amount, 0.0)
         self.assertTrue(
-            math.isclose(
-                state.concentrations["Ag+"] + phase.amount, 0.01, rel_tol=1e-9
-            )
+            math.isclose(state.concentrations["Ag+"] + phase.amount, 0.01, rel_tol=1e-9)
         )
         self.assertTrue(
-            math.isclose(
-                state.concentrations["Cl-"] + phase.amount, 0.02, rel_tol=1e-9
-            )
+            math.isclose(state.concentrations["Cl-"] + phase.amount, 0.02, rel_tol=1e-9)
         )
 
     def test_finite_residue_can_exceed_the_initial_solid_amount(self):
@@ -118,7 +113,9 @@ class FinitePhaseTests(unittest.TestCase):
         self.assertGreater(phase.amount, 0.001)
         self.assertAlmostEqual(phase.saturation_index, 0.0, places=8)
 
-    def test_exact_dissolution_boundary_has_zero_residue_and_zero_saturation_index(self):
+    def test_exact_dissolution_boundary_has_zero_residue_and_zero_saturation_index(
+        self,
+    ):
         total = math.sqrt(KSP_AGCL)
         model = equilibrium(
             silver_chloride_species(),
@@ -158,8 +155,12 @@ class ExcessPhaseTests(unittest.TestCase):
         self.assertEqual(phase.status, "excess")
         self.assertIsNone(phase.amount)
         self.assertAlmostEqual(phase.saturation_index, 0.0, places=8)
-        self.assertAlmostEqual(state.concentrations["Ag+"], math.sqrt(KSP_AGCL), places=12)
-        self.assertAlmostEqual(state.concentrations["Cl-"], math.sqrt(KSP_AGCL), places=12)
+        self.assertAlmostEqual(
+            state.concentrations["Ag+"], math.sqrt(KSP_AGCL), places=12
+        )
+        self.assertAlmostEqual(
+            state.concentrations["Cl-"], math.sqrt(KSP_AGCL), places=12
+        )
 
     def test_excess_phase_common_ion_is_not_exhausted(self):
         model = equilibrium(
@@ -237,7 +238,7 @@ class CoupledPhaseTests(unittest.TestCase):
             self.assertTrue(
                 math.isclose(
                     states[ph].concentrations["OH⁻"],
-                    1e-14 / (10.0 ** -ph),
+                    1e-14 / (10.0**-ph),
                     rel_tol=1e-9,
                 )
             )

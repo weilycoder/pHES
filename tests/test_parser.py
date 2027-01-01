@@ -295,8 +295,7 @@ class ParserTests(unittest.TestCase):
             ('[1]', TypeError, "display species name"),
         ]
         for value, exception, message in cases:
-            with self.subTest(value=value):
-                with self.assertRaisesRegex(exception, message):
+            with self.subTest(value=value), self.assertRaisesRegex(exception, message):
                     self.parse(self.with_display(base_input(), value))
 
 

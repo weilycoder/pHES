@@ -16,6 +16,10 @@ build-backend = "poetry.core.masonry.api"
 [tool.poetry]
 packages = [{ include = "pHES", from = "src" }]
 
+[tool.poetry.group.dev.dependencies]
+ruff = "*"
+pyright = "*"
+
 [[tool.poetry.source]]
 name = "aliyun"
 url = "https://mirrors.aliyun.com/pypi/simple/"

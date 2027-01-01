@@ -98,11 +98,13 @@ def validate_constraints(
     for name, amount in initial_amounts.items():
         if name not in species and name not in phases:
             raise ValueError(f"Initial amount refers to unknown species or phase: {name!r}")
-        if name in species:
-            if type(amount) is not float or not math.isfinite(amount) or amount < 0:
-                raise ValueError(
-                    "A dissolved initial amount must be a finite non-negative float"
-                )
+        if (
+            name in species
+            and (type(amount) is not float or not math.isfinite(amount) or amount < 0)
+        ):
+            raise ValueError(
+                "A dissolved initial amount must be a finite non-negative float"
+            )
 
     species_names = tuple(species)
     phase_names = tuple(phases)

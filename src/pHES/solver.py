@@ -89,7 +89,6 @@ class EquilibriumSolver:
         species = self.equilibrium.species
         reactions = self.equilibrium.reactions
         phases = self.equilibrium.phases
-        conservation_count = self._inventory.shape[0]
         unknown_count = len(self.unknowns)
 
         species_index = {name: i for i, name in enumerate(species)}

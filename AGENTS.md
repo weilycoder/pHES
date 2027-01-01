@@ -32,6 +32,12 @@ Documentation is part of the definition of done for every change, not a follow-u
   poetry run python -m unittest discover -s tests -v
   ```
 
+- Run the linter from the repository root before every commit; all checks must pass:
+
+  ```powershell
+  poetry run ruff check .
+  ```
+
 - Run the sample simulation (this opens a Matplotlib window):
 
   ```powershell
@@ -131,4 +137,4 @@ Preserve these semantics unless the task explicitly changes the model:
 - Add focused `unittest` regression tests for every behavior change, especially input validation, removal of the `components` schema, independent-variable selection and pH/pOH parity, inferred conservation laws and open directions of fixed species and excess phases, phase exhaustion/boundary conditions, numerical zero-concentration limits, charge-check acceptance and rejection, preservation of the ordinary scan model, and CLI error output.
 - Existing tests use temporary directories and UTF-8 files for parser/CLI cases. For successful CLI tests, avoid opening a real plotting window by patching the plotting/display boundary, or test the solver and visualizer APIs directly.
 - Numerical tests should use relative tolerances where concentrations are extreme and absolute tolerances for log-space identities or residuals. Cover both large and small finite amounts and constants when changing scaling, phase residual logic, or saturation checks.
-- Before finishing, review the full diff, check that documentation reflects it, run the relevant checks, and confirm `git status`. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.
+- Before finishing, review the full diff, check that documentation reflects it, run `poetry run ruff check .` and the relevant tests, and confirm `git status`. A commit must not be created unless `poetry run ruff check .` passes. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.

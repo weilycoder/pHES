@@ -38,5 +38,7 @@ def point_count(
         raise ValueError(f"{label} step must be positive")
     span = maximum - minimum
     if not math.isfinite(span) or span / step + 1e-9 >= MAX_VARIABLE_POINTS:
-        raise ValueError(f"{label} grid must contain at most {MAX_VARIABLE_POINTS} points")
+        raise ValueError(
+            f"{label} grid must contain at most {MAX_VARIABLE_POINTS} points"
+        )
     return math.floor(span / step + 1e-9) + 1
