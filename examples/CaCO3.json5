@@ -31,6 +31,8 @@
     "CaCO3(s)": 0.01,
     "water": "inf",
   },
+  // Show only the calcium and carbonate species; omit H+ and OH-.
+  "display_species": ["Ca2+", "H2CO3", "HCO3-", "CO3^2-"],
   "independent_variable": {
     "species": "H+",
     "label": "pH",

@@ -27,6 +27,10 @@ class ParserTests(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
             return EquilibriumInput(path)
 
+    @staticmethod
+    def with_display(text, value):
+        return text[:-1] + f',"display_species":{value}}}'
+
     def test_old_totals_and_kw_are_rejected_with_migration_message(self):
         for old in ('"totals":{"A":0.1},"Kw":1e-14', '"totals":{"A":0.1}', '"Kw":1e-14'):
             with self.subTest(old=old):
@@ -188,6 +192,39 @@ class ParserTests(unittest.TestCase):
                 text = base_input().replace(old, new)
                 with self.assertRaisesRegex(ValueError, message):
                     self.parse(text)
+
+    def test_display_species_defaults_to_all_declared_species(self):
+        equilibrium = self.parse(base_input())
+        self.assertEqual(equilibrium.display_species, ("A", "H+"))
+
+    def test_display_species_keeps_the_configured_subset_and_order(self):
+        equilibrium = self.parse(
+            self.with_display(base_input(), '["H+", "A"]')
+        )
+        self.assertEqual(equilibrium.display_species, ("H+", "A"))
+
+    def test_display_species_must_reference_declared_aqueous_species(self):
+        with self.assertRaisesRegex(ValueError, "not a declared aqueous species"):
+            self.parse(self.with_display(base_input(), '["missing"]'))
+
+        text = base_input(
+            phases='{"P":{"k":2.0,"components":{"A":1},"nu":{"P":-1,"A":1}}}',
+            amounts='{"A":0.1,"P":0.1}',
+        )
+        with self.assertRaisesRegex(ValueError, "not a phase"):
+            self.parse(self.with_display(text, '["P"]'))
+
+    def test_display_species_must_be_a_nonempty_unique_string_list(self):
+        cases = [
+            ('[]', ValueError, "at least one"),
+            ('["A", "A"]', ValueError, "duplicates: A"),
+            ('"A"', TypeError, "display species"),
+            ('[1]', TypeError, "display species name"),
+        ]
+        for value, exception, message in cases:
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(exception, message):
+                    self.parse(self.with_display(base_input(), value))
 
 
 if __name__ == "__main__":

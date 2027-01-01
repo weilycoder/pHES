@@ -6,6 +6,12 @@ from pHES.solver import EquilibriumSolver
 
 
 class ExampleTests(unittest.TestCase):
+    def test_calcium_carbonate_example_configures_a_display_subset(self):
+        self.assertEqual(
+            EquilibriumInput("examples/CaCO3.json5").display_species,
+            ("Ca2+", "H2CO3", "HCO3-", "CO3^2-"),
+        )
+
     def test_water_acid_example(self):
         state = EquilibriumSolver(EquilibriumInput("examples/H2A.json5")).solve_at(7.0)
         self.assertEqual(state.phases["water"].status, "excess")

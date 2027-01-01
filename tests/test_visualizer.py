@@ -1,10 +1,14 @@
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from pHES.__main__ import main
 from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
@@ -43,6 +47,46 @@ class VisualizerTests(unittest.TestCase):
         figure, axes = plot_speciation(results, xlabel="pOH")
         self.assertEqual(axes.get_xlabel(), "pOH")
         plt.close(figure)
+
+    def test_plot_only_draws_the_configured_species_in_order(self):
+        states = EquilibriumSolver(EquilibriumInput(EXAMPLE)).solve()
+        figure, axes = plot_speciation(states, species=("HA-", "H2A"))
+        self.assertEqual(
+            [line.get_label() for line in axes.lines], ["HA-", "H2A"]
+        )
+        plt.close(figure)
+
+    def test_plot_filters_plain_concentration_mappings(self):
+        results = {7.0: {"A": 0.1, "B": 0.2}}
+        figure, axes = plot_speciation(results, species=["B"])
+        self.assertEqual([line.get_label() for line in axes.lines], ["B"])
+        plt.close(figure)
+
+    def test_plot_rejects_a_configured_species_missing_from_results(self):
+        figure, axes = plt.subplots()
+        try:
+            with self.assertRaisesRegex(KeyError, "missing"):
+                plot_speciation({7.0: {"A": 0.1}}, species=["missing"], ax=axes)
+        finally:
+            plt.close(figure)
+
+    def test_cli_passes_the_configured_display_species_to_plot(self):
+        text = (
+            '{"species":{"A":{"charge":0,"components":{"A":1}},'
+            '"H+":{"charge":1,"components":{}}},"reactions":{},'
+            '"phases":{},"initial_amounts":{"A":0.1},'
+            '"display_species":["A"],'
+            '"independent_variable":{"species":"H+","grid":[7.0,7.0,1.0]}}'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json5"
+            path.write_text(text, encoding="utf-8")
+            with (
+                patch("pHES.__main__.plot_speciation") as plot,
+                patch("pHES.__main__.plt.show"),
+            ):
+                main([str(path)])
+        self.assertEqual(plot.call_args.kwargs["species"], ("A",))
 
 
 if __name__ == "__main__":

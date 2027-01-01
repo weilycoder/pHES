@@ -11,6 +11,7 @@ pHES 是一个 Python 包。它根据初始投入的物种和纯相、质量作�
 - 根据实际投入计算守恒量，只对足量相不能改变的方向施加物料衡算。
 - 在求解前拒绝违反组分守恒或约束不足的模型，并对候选的有限相状态检查饱和不等式。
 - 返回带相态的结构化结果，同时提供命令行绘图入口。
+- 可用可选的 `display_species` 配置只绘制已声明水溶液物种的一个子集。
 
 ## 环境要求与安装
 
@@ -52,7 +53,7 @@ poetry run python -m pHES --help
 
 ## 输入文件格式
 
-输入采用 JSON5，支持注释和尾随逗号。根对象必须且只能包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable` 五项，其他根字段都是错误。旧的根字段 `pH` 不再被接受。
+输入采用 JSON5，支持注释和尾随逗号。根对象必须包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable` 五项，可选 `display_species`；其他根字段都是错误。旧的根字段 `pH` 不再被接受。
 
 下面是含水的二元酸模型。它没有纯固体，水的电离表示为显式的足量相：
 
@@ -100,6 +101,12 @@ poetry run python -m pHES --help
 
 选择 `OH-` 后，`OH-` 的浓度由 pOH 坐标固定，`H+` 成为未知量并由水的电离平衡求出。
 
+若只想显示部分水溶液物种，可在根对象中增加 `display_species`。例如只绘制二元酸的三种形态，不显示 `H+` 和 `OH-`：
+
+```json5
+"display_species": ["H2A", "HA-", "A2-"],
+```
+
 ### 字段
 
 | 字段 | 类型 | 说明 |
@@ -108,11 +115,14 @@ poetry run python -m pHES --help
 | `reactions` | 对象 | 均相反应。值包含正浮点数 `k` 和整数计数的 `nu` 对象；生成物为正，反应物为负。不能引用纯相。 |
 | `phases` | 对象 | 纯相。每个值包含正浮点数 `k`、非负整数的 `components` 化学式计数和整数计数的溶解反应 `nu`。 |
 | `initial_amounts` | 对象 | 初始物质的量除以溶液体积。键是已声明的物种或相名；值是有限非负浮点数，或仅用于纯相的字符串 `"inf"`。单位必须与 `k` 和浓度单位一致。 |
+| `display_species` | 数组（可选） | 仅用于绘图的已声明水溶液物种名子集。必须是非空、无重复的字符串数组；按列出顺序绘制。省略时显示全部已声明水溶液物种。不能包含纯相。 |
 | `independent_variable` | 对象 | 自变量定义，只能包含 `species`、`label` 和 `grid`。`species` 是已声明且 `components` 为空的水溶液物种；`label` 是可选的字符串，用作坐标轴名称；`grid` 是恰好三个浮点数 `[最小值, 最大值, 步长]`。 |
 
 `independent_variable.species` 指向的物种必须存在，且不能携带任何被追踪组分；因此不能选择 `HA`、`Ca2+` 这类带 `components` 的物种作为自变量。该限制暂时不计划放宽。`H+` 如果出现在声明中，仍必须满足 `components` 为空这一原有约束。
 
 `label` 未填写时按物种推导：`H+` 为 `pH`，`OH-` 为 `pOH`，其他物种为 `p` 加物种名。`label` 只影响坐标轴名称和错误信息，不改变计算含义。`grid` 的三个值必须有限，最小值不大于最大值，步长为正；超过 10,000 点的网格会在求解前被拒绝。
+
+`display_species` 只控制显示，不改变求解模型、守恒关系或结果内容。未列出的物种仍会参与求解，`EquilibriumState.concentrations` 仍包含全部已声明水溶液物种。命令行会自动使用输入中的配置；直接调用 Python 绘图函数时，默认仍绘制传入结果中的全部物种，需要显式传入 `species` 参数才能筛选。
 
 物种的 `components` 和相的 `components` 都必须非负。`H+`、`OH-` 不可作为任何物种或相的组分名称。`k`、初始量数值和 `grid` 数值必须写成 JSON 浮点数，例如 `0.1` 而不是 `1`；组分个数和化学计量数必须是整数，其中物种和相组分的个数不能为负。物种、相和初始量的名称必须完全匹配，物种名和相名不能相同。
 
@@ -198,7 +208,7 @@ $$
 
 若有限相有正初始量但其溶解反应涉及无法出现的组分或物种，输入会被拒绝，避免静默丢掉这部分物料。
 
-仓库中的 `examples/CaCO3.json5` 是一个有限方解石固体示例。碳酸的电离随 pH 改变碳酸根比例，使初始量为 $0.01\ \mathrm{mol\,L^{-1}}$ 的 `CaCO3(s)` 在酸性区间完全溶解、在较高 pH 下保留部分固体。把其中 `"CaCO3(s)"` 的初始量改为 `"inf"`，就得到始终饱和的足量碳酸钙储库。该示例以 `H+` 为自变量物种；同一模型也可以改选 `OH-` 并换算坐标，用 pOH 描述。`examples/H2A_pOH.json5` 展示了这种配置方式。
+仓库中的 `examples/CaCO3.json5` 是一个有限方解石固体示例。碳酸的电离随 pH 改变碳酸根比例，使初始量为 $0.01\ \mathrm{mol\,L^{-1}}$ 的 `CaCO3(s)` 在酸性区间完全溶解、在较高 pH 下保留部分固体。把其中 `"CaCO3(s)"` 的初始量改为 `"inf"`，就得到始终饱和的足量碳酸钙储库。该示例以 `H+` 为自变量物种，并用 `display_species` 只绘制钙和碳酸物种；同一模型也可以改选 `OH-` 并换算坐标，用 pOH 描述。`examples/H2A_pOH.json5` 展示了这种配置方式。
 
 ### 从初始投入到守恒量
 
@@ -246,7 +256,7 @@ $$
 
 ## 结果、命令行与 Python API
 
-命令行成功时绘制全部已声明水溶液物种的浓度–自变量曲线，横轴名称取自 `independent_variable.label`；`H+`、`OH-`（若声明）也会显示，纯相及其剩余量不画入浓度图。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出，并在标准错误中给出不含 Python 回溯的信息。
+命令行成功时绘制 `display_species` 指定的水溶液物种浓度–自变量曲线；省略该字段时绘制全部已声明水溶液物种，包括 `H+`、`OH-`（若声明）。横轴名称取自 `independent_variable.label`，纯相及其剩余量不画入浓度图。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出，并在标准错误中给出不含 Python 回溯的信息。
 
 ```python
 from pHES.parser import EquilibriumInput
@@ -275,8 +285,8 @@ assert water.status == "excess"
 assert water.amount is None
 assert abs(water.saturation_index) <= 1e-8
 
-# 可直接绘制完整结果
-figure, axes = plot_speciation(states)
+# 绘制输入配置的物种子集；若没有 display_species，则 equilibrium.display_species 包含全部物种
+figure, axes = plot_speciation(states, species=equilibrium.display_species)
 figure.savefig("speciation.png")
 ```
 
@@ -289,7 +299,7 @@ figure.savefig("speciation.png")
 | `absent` | `amount` 为零 | 初始有限量为零，且平衡后没有析出该相。 |
 | `excess` | `amount` 为 `None` | 初始量为 `"inf"`，相始终存在。 |
 
-`saturation_index` 是自然对数 $\ln(Q/k)$。对于初始量为零、但所需物种在不含该相时根本无法出现的有限相，活性乘积没有正定义，此时它为 `None`。`EquilibriumState.value` 记录当前自变量坐标值，`EquilibriumState.variable` 记录其名称。`plot_speciation` 接受两种结果形式：带相态的结构化状态，以及 `{坐标值: {物种名: 浓度}}` 浓度映射；直接传入 `states` 时使用 `state.variable` 作为横轴名称并绘制 `state.concentrations`，绘制普通映射时默认横轴为 `Independent variable`，也可用关键字参数 `xlabel` 指定名称。
+`saturation_index` 是自然对数 $\ln(Q/k)$。对于初始量为零、但所需物种在不含该相时根本无法出现的有限相，活性乘积没有正定义，此时它为 `None`。`EquilibriumState.value` 记录当前自变量坐标值，`EquilibriumState.variable` 记录其名称。`plot_speciation` 接受两种结果形式：带相态的结构化状态，以及 `{坐标值: {物种名: 浓度}}` 浓度映射；直接传入 `states` 时使用 `state.variable` 作为横轴名称并绘制 `state.concentrations`，绘制普通映射时默认横轴为 `Independent variable`，也可用关键字参数 `xlabel` 指定名称。关键字参数 `species` 可传入要显示的水溶液物种名序列；省略时绘制传入结果中的全部物种，若名称不在结果中则报错。
 
 ## 项目结构
 
@@ -316,7 +326,7 @@ tests/                 回归测试
 poetry run python -m unittest discover -s tests -v
 ```
 
-测试覆盖输入字段校验、自变量物种与标签、pH 与 pOH 的等价结果、有限相完全溶解/饱和/边界、零初始量析出、微小库存或大库存的数值尺度、足量相与守恒方向、多个相共享组分、自变量驱动的相耗尽与重现、显式水电离、欠定模型、约束不相容、碳酸钙示例的自变量依赖相态以及结构化结果绘图。
+测试覆盖输入字段校验、自变量物种与标签、显示物种子集、pH 与 pOH 的等价结果、有限相完全溶解/饱和/边界、零初始量析出、微小库存或大库存的数值尺度、足量相与守恒方向、多个相共享组分、自变量驱动的相耗尽与重现、显式水电离、欠定模型、约束不相容、碳酸钙示例的自变量依赖相态以及结构化结果绘图。
 
 ## 参与开发
 

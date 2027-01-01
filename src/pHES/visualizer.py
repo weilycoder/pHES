@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
@@ -10,6 +10,7 @@ from .solver import EquilibriumState
 def plot_speciation(
     results: Mapping[float, EquilibriumState | Mapping[str, float]],
     *,
+    species: Sequence[str] | None = None,
     ax: Axes | None = None,
     log_scale: bool = True,
     xlabel: str | None = None,
@@ -28,9 +29,17 @@ def plot_speciation(
         concentrations = (
             first.concentrations if isinstance(first, EquilibriumState) else first
         )
-        species = list(concentrations)
+        if species is None:
+            selected_species = list(concentrations)
+        else:
+            selected_species = list(species)
+            missing = [name for name in selected_species if name not in concentrations]
+            if missing:
+                raise KeyError(
+                    "Species not present in results: " + ", ".join(missing)
+                )
         marker = "o" if len(variable_values) == 1 else None
-        for name in species:
+        for name in selected_species:
             values = []
             for value in variable_values:
                 point = results[value]

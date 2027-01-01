@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> None:
         RuntimeError,
     ) as exc:
         parser.error(f"{args.input_file}: {exc}")
-    plot_speciation(results)
+    plot_speciation(results, species=equilibrium.display_species)
     plt.show()
 
 

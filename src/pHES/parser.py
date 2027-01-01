@@ -5,6 +5,8 @@ import pyjson5
 from .grid import IndependentVariable, default_variable_label, point_count
 from .models import Phase, Reaction, Species, require_type
 
+_MISSING = object()
+
 
 def _parse_grid(raw: object, label: str) -> tuple[float, float, float]:
     grid = require_type(raw, list, f"{label} grid")
@@ -144,6 +146,32 @@ class EquilibriumInput:
         self.independent_variable = IndependentVariable(
             species=species, label=label, grid=grid
         )
+
+        raw_display = data.pop("display_species", _MISSING)
+        if raw_display is _MISSING:
+            self.display_species = tuple(self.species)
+        else:
+            display = require_type(raw_display, list, "display species")
+            if not display:
+                raise ValueError("Display species must contain at least one species")
+            for name in display:
+                require_type(name, str, "display species name")
+                if name not in self.species:
+                    if name in self.phases:
+                        raise ValueError(
+                            f"Display species must be an aqueous species, not a phase: {name!r}"
+                        )
+                    raise ValueError(
+                        f"Display species is not a declared aqueous species: {name!r}"
+                    )
+            duplicates = sorted(
+                {name for name in display if display.count(name) > 1}
+            )
+            if duplicates:
+                raise ValueError(
+                    "Display species contains duplicates: " + ", ".join(duplicates)
+                )
+            self.display_species = tuple(display)
 
         if data:
             raise ValueError(f"Unexpected keys in input file: {', '.join(data.keys())}")

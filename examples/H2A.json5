@@ -24,6 +24,7 @@
     "H2A": 0.1,
     "water": "inf",
   },
+  "display_species": ["H2A", "HA-", "A2-"],
   "independent_variable": {
     "species": "H+",
     "label": "pH",

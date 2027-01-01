@@ -21,6 +21,7 @@
     "H2A": 0.1,
     "water": "inf",
   },
+  "display_species": ["H2A", "HA-", "A2-"],
   // OH- is fixed at 10^-pOH; H+ is solved from the water equilibrium.
   "independent_variable": {
     "species": "OH-",
