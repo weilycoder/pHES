@@ -1,19 +1,19 @@
 import math
 import unittest
 
-from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
+from tests.fixtures import CACO3_INPUT, H2A_INPUT, H2A_POH_INPUT, parse_input
 
 
 class ExampleTests(unittest.TestCase):
     def test_calcium_carbonate_example_configures_a_display_subset(self):
         self.assertEqual(
-            EquilibriumInput("examples/CaCO3.json5").display_species,
+            parse_input(CACO3_INPUT).display_species,
             ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"),
         )
 
     def test_water_acid_example(self):
-        state = EquilibriumSolver(EquilibriumInput("examples/H2A.json5")).solve_at(7.0)
+        state = EquilibriumSolver(parse_input(H2A_INPUT)).solve_at(7.0)
         self.assertEqual(state.phases["water"].status, "excess")
         self.assertAlmostEqual(state.concentrations["H⁺"], 1e-7, places=15)
         self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-7, places=15)
@@ -29,9 +29,7 @@ class ExampleTests(unittest.TestCase):
         )
 
     def test_finite_calcium_carbonate_example_changes_with_ph(self):
-        states = EquilibriumSolver(
-            EquilibriumInput("examples/CaCO3.json5")
-        ).solve()
+        states = EquilibriumSolver(parse_input(CACO3_INPUT)).solve()
         low_ph = states[4.0]
         high_ph = states[10.0]
 
@@ -71,8 +69,8 @@ class ExampleTests(unittest.TestCase):
             self.assertEqual(state.phases["water"].status, "excess")
 
     def test_poh_example_matches_ph_example_at_the_same_solution(self):
-        acid = EquilibriumSolver(EquilibriumInput("examples/H2A.json5"))
-        base = EquilibriumSolver(EquilibriumInput("examples/H2A_pOH.json5"))
+        acid = EquilibriumSolver(parse_input(H2A_INPUT))
+        base = EquilibriumSolver(parse_input(H2A_POH_INPUT))
         for ph in (2.0, 7.0, 12.0):
             with self.subTest(ph=ph):
                 ph_state = acid.solve_at(ph)

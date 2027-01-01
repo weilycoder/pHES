@@ -10,16 +10,14 @@ import matplotlib.pyplot as plt
 from matplotlib.figure import SubFigure
 
 from pHES.__main__ import main
-from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
-
-EXAMPLE = "examples/H2A.json5"
+from tests.fixtures import H2A_INPUT, H2A_POH_INPUT, parse_input
 
 
 class VisualizerTests(unittest.TestCase):
     def test_plot_uses_aqueous_concentrations_from_structured_states(self):
-        states = EquilibriumSolver(EquilibriumInput(EXAMPLE)).solve()
+        states = EquilibriumSolver(parse_input(H2A_INPUT)).solve()
         figure, axes = plot_speciation(states, log_scale=False)
         self.assertEqual(len(axes.lines), len(next(iter(states.values())).concentrations))
         labels = [line.get_label() for line in axes.lines]
@@ -36,9 +34,7 @@ class VisualizerTests(unittest.TestCase):
         plt.close(figure)
 
     def test_plot_uses_the_independent_variable_label(self):
-        states = EquilibriumSolver(
-            EquilibriumInput("examples/H2A_pOH.json5")
-        ).solve()
+        states = EquilibriumSolver(parse_input(H2A_POH_INPUT)).solve()
         figure, axes = plot_speciation(states)
         self.assertEqual(axes.get_xlabel(), "pOH")
         plt.close(figure)
@@ -60,7 +56,7 @@ class VisualizerTests(unittest.TestCase):
         plt.close(root_figure)
 
     def test_plot_only_draws_the_configured_species_in_order(self):
-        states = EquilibriumSolver(EquilibriumInput(EXAMPLE)).solve()
+        states = EquilibriumSolver(parse_input(H2A_INPUT)).solve()
         figure, axes = plot_speciation(states, species=("HA⁻", "H₂A"))
         self.assertEqual(
             [line.get_label() for line in axes.lines], ["HA⁻", "H₂A"]
