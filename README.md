@@ -316,7 +316,8 @@ examples/H2A.json5      显式水相、HCl/NaOH 调节剂与 mark_initial 的二
 examples/CaCO3.json5    有限碳酸钙的 pH 依赖溶解与显式调节剂示例
 examples/H2A_pOH.json5  以 pOH 为自变量的二元酸示例
 examples/AgCl_NH3.json5 含多相与 NH₃ 配位的 pH 扫描示例
-tests/                  标准库 unittest 回归测试与公共夹具
+examples/output_hashes.json 各示例 solve() 数据的 SHA-256 摘要（单文件，不含完整结果或图像）
+tests/                  标准库 unittest 回归测试、示例输出摘要工具与公共夹具
 ```
 
 ## 测试与代码检查
@@ -327,11 +328,14 @@ tests/                  标准库 unittest 回归测试与公共夹具
 poetry run python -m unittest discover -s tests -v
 poetry run ruff check .
 poetry run pyright
+
+# 仅在有意改动示例输入或求解结果后重新生成并审阅摘要
+poetry run python -m tests.example_outputs
 ```
 
 测试覆盖输入字段与严格类型校验、自变量物种与标签、显示物种子集、`mark_initial` 的严格布尔解析与初始标记绘图、调节剂字段校验与单位剂量电中性、从反应推断守恒关系、只开放足量相方向、闭合原点总在结果中且可位于网格之外、两侧互斥、单侧缺失与确认边界的静默截断、不可达单点异常、有限相溶解/饱和/边界与调节剂驱动的相切换、试剂反离子参与反应和沉淀、零初始量析出、数值零浓度极限、大小库存的尺度、多相共享化学计量、显式水电离、结构约束、不可行状态、CLI 错误输出，以及电荷校验的接受与拒绝。
 
-测试自包含：所需输入放在测试套件内，共享 JSON5 输入和公共夹具（解析、模型构造、相量与电荷断言）位于 `tests/fixtures.py`，不读取 `examples/` 下的文件；示例文件面向用户，可以独立修改。
+示例回归测试直接读取 `examples/` 下的 JSON5 输入，计算每个示例 `solve()` 结果规范数据表示的 SHA-256，并与 `examples/output_hashes.json` 中以示例文件名为键的摘要比较。摘要文件是 UTF-8、两空格缩进的 JSON；只保存摘要，不保存完整输出或图像。参与哈希的规范数据包含每个状态的坐标、自变量名、调节剂、剂量、全部水溶液浓度和全部纯相状态；状态按坐标排序，使用 Python 浮点数的最短往返表示，序列化为紧凑 UTF-8 JSON（无缩进、无末尾换行），不取整也不使用容差。示例输入或求解结果有意变化时，运行 `poetry run python -m tests.example_outputs` 重新生成摘要文件，并在提交前审阅改动。其余单元测试在测试代码内构造所需模型；`tests/fixtures.py` 提供解析、模型构造、相量与电荷断言等公共夹具。
 
 提交前必须在仓库根目录运行 ruff 和 pyright 并确保全部通过，同时确认相关测试通过。
 

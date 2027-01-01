@@ -20,6 +20,8 @@
   },
   initial_amounts: {
     "H₂A": 0.1,
+    "Cl⁻": 0.001,
+    "Na⁺": 0.001,
     water: "inf",
   },
   display_species: ["H₂A", "HA⁻", "A²⁻"],
@@ -40,3 +42,4 @@
     grid: [0.0, 14.0, 0.1],
   },
 }
+

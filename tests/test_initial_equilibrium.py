@@ -12,15 +12,18 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 from pHES.__main__ import main
+from pHES.parser import EquilibriumInput
 from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
 from tests.fixtures import (
-    CACO3_INPUT,
-    H2A_INPUT,
+    EXAMPLES_DIRECTORY,
     finite_amount,
     net_charge,
     parse_input,
 )
+
+H2A_EXAMPLE = EXAMPLES_DIRECTORY / "H2A.json5"
+CACO3_EXAMPLE = EXAMPLES_DIRECTORY / "CaCO3.json5"
 
 BOTH_ADJUSTERS = (
     '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}},'
@@ -141,14 +144,14 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertAlmostEqual(initial.concentrations["OH⁻"], 1e-7, places=15)
 
     def test_h2a_example_marks_its_closed_initial_ph(self):
-        equilibrium = parse_input(H2A_INPUT)
+        equilibrium = EquilibriumInput(H2A_EXAMPLE)
         self.assertTrue(equilibrium.mark_initial)
         initial = EquilibriumSolver(equilibrium).solve_initial()
 
         self.assertAlmostEqual(initial.value, 3.688820203486302, places=8)
 
     def test_initial_state_equilibrates_finite_phases_and_remains_neutral(self):
-        equilibrium = parse_input(CACO3_INPUT)
+        equilibrium = EquilibriumInput(CACO3_EXAMPLE)
         initial = EquilibriumSolver(equilibrium).solve_initial()
 
         self.assertEqual(initial.variable, "pH")

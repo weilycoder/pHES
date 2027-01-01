@@ -2,20 +2,21 @@ import math
 import unittest
 
 from pHES.grid import IndependentVariable
-from pHES.parser import Adjuster, Phase, Species
+from pHES.parser import Adjuster, EquilibriumInput, Phase, Species
 from pHES.solver import EquilibriumSolver
 from tests.fixtures import (
-    H2A_INPUT,
+    EXAMPLES_DIRECTORY,
     finite_amount,
     net_charge,
-    parse_input,
     solver_input,
 )
+
+H2A_EXAMPLE = EXAMPLES_DIRECTORY / "H2A.json5"
 
 
 class ExplicitAdjusterTests(unittest.TestCase):
     def test_each_scan_point_uses_only_the_reagent_for_its_side(self):
-        solver = EquilibriumSolver(parse_input(H2A_INPUT))
+        solver = EquilibriumSolver(EquilibriumInput(H2A_EXAMPLE))
         initial = solver.solve_initial()
         states = solver.solve()
 
@@ -31,7 +32,7 @@ class ExplicitAdjusterTests(unittest.TestCase):
                 self.assertEqual(state.adjuster, "NaOH")
 
     def test_result_exposes_reagent_name_and_dose_aliases(self):
-        solver = EquilibriumSolver(parse_input(H2A_INPUT))
+        solver = EquilibriumSolver(EquilibriumInput(H2A_EXAMPLE))
         state = solver.solve_at(7.0)
         self.assertEqual(state.adjuster, "NaOH")
         self.assertEqual(state.adjuster_name, "NaOH")
@@ -42,7 +43,7 @@ class ExplicitAdjusterTests(unittest.TestCase):
         self.assertEqual(state.reagent_amount, state.dose)
 
     def test_solve_at_the_closed_coordinate_returns_zero_dose(self):
-        solver = EquilibriumSolver(parse_input(H2A_INPUT))
+        solver = EquilibriumSolver(EquilibriumInput(H2A_EXAMPLE))
         initial = solver.solve_initial()
         state = solver.solve_at(initial.value)
         self.assertEqual(state, initial)
