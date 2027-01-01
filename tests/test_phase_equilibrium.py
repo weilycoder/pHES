@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import cast
 
 from pHES.grid import IndependentVariable
-from pHES.parser import EquilibriumInput, Phase, Species
+from pHES.parser import Adjuster, EquilibriumInput, Phase, Species
 from pHES.solver import EquilibriumSolver, PhaseState
 
 KSP_AGCL = 1.8e-10
@@ -17,6 +17,7 @@ def equilibrium(
     phases=None,
     reactions=None,
     variable=DEFAULT_VARIABLE,
+    adjusters=None,
 ):
     species = dict(species)
     if variable.species not in species:
@@ -30,6 +31,7 @@ def equilibrium(
             phases={} if phases is None else phases,
             initial_amounts=initial_amounts,
             independent_variable=variable,
+            adjusters={} if adjusters is None else adjusters,
         ),
     )
 
@@ -62,7 +64,7 @@ class FinitePhaseTests(unittest.TestCase):
             {"AgCl(s)": total},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "exhausted")
         self.assertEqual(phase.amount, 0.0)
@@ -77,7 +79,7 @@ class FinitePhaseTests(unittest.TestCase):
             {"AgCl(s)": total},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
         self.assertGreater(finite_amount(phase), 0.0)
@@ -99,11 +101,11 @@ class FinitePhaseTests(unittest.TestCase):
 
     def test_zero_initial_solid_can_precipitate(self):
         model = equilibrium(
-            silver_chloride_species(),
-            {"Ag+": 0.01, "Cl-": 0.02, "AgCl(s)": 0.0},
+            {"Ag+": Species(1), "Cl-": Species(-1), "Na+": Species(1)},
+            {"Ag+": 0.01, "Cl-": 0.02, "Na+": 0.01, "AgCl(s)": 0.0},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
         self.assertGreater(finite_amount(phase), 0.0)
@@ -128,7 +130,7 @@ class FinitePhaseTests(unittest.TestCase):
             {"Ag+": 0.02, "Cl-": 0.02, "AgCl(s)": 0.001},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
         self.assertGreater(finite_amount(phase), 0.001)
@@ -143,7 +145,7 @@ class FinitePhaseTests(unittest.TestCase):
             {"AgCl(s)": total},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "exhausted")
         self.assertEqual(phase.amount, 0.0)
@@ -155,7 +157,7 @@ class FinitePhaseTests(unittest.TestCase):
             {"AgCl(s)": 0.0},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "absent")
         self.assertEqual(phase.amount, 0.0)
@@ -171,7 +173,7 @@ class ExcessPhaseTests(unittest.TestCase):
             {"AgCl(s)": float("inf")},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "excess")
         self.assertIsNone(phase.amount)
@@ -185,11 +187,11 @@ class ExcessPhaseTests(unittest.TestCase):
 
     def test_excess_phase_common_ion_is_not_exhausted(self):
         model = equilibrium(
-            silver_chloride_species(),
-            {"AgCl(s)": float("inf"), "Ag+": 0.01},
+            {"Ag+": Species(1), "Cl-": Species(-1), "X-": Species(-1)},
+            {"AgCl(s)": float("inf"), "Ag+": 0.01, "X-": 0.01},
             {"AgCl(s)": silver_chloride_phase()},
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "excess")
         self.assertAlmostEqual(
@@ -209,15 +211,16 @@ class ExcessPhaseTests(unittest.TestCase):
         results = []
         for extra in (0.0, 0.005):
             model = equilibrium(
-                silver_chloride_species(),
+                {"Ag+": Species(1), "Cl-": Species(-1), "X-": Species(-1)},
                 {
                     "AgCl(s)": float("inf"),
                     "Ag+": 0.01 + extra,
                     "Cl-": extra,
+                    "X-": 0.01,
                 },
                 {"AgCl(s)": silver_chloride_phase()},
             )
-            state = EquilibriumSolver(model).solve_at(7.0)
+            state = EquilibriumSolver(model).solve_initial()
             results.append(state.concentrations)
         for name in ("Ag+", "Cl-"):
             self.assertTrue(
@@ -226,12 +229,14 @@ class ExcessPhaseTests(unittest.TestCase):
 
 
 class CoupledPhaseTests(unittest.TestCase):
-    def test_ph_driven_exhaustion_and_reactivation(self):
+    def test_adjuster_driven_exhaustion_and_reactivation(self):
         model = equilibrium(
             {
                 "H⁺": Species(1),
                 "OH⁻": Species(-1),
                 "Mg2+": Species(2),
+                "Cl-": Species(-1),
+                "Na+": Species(1),
             },
             {
                 "water": float("inf"),
@@ -248,6 +253,10 @@ class CoupledPhaseTests(unittest.TestCase):
                 ),
             },
             variable=IndependentVariable("H⁺", "pH", (8.0, 12.0, 0.5)),
+            adjusters={
+                "decrease": Adjuster("HCl", {"H⁺": 1, "Cl-": 1}),
+                "increase": Adjuster("NaOH", {"Na+": 1, "OH⁻": 1}),
+            },
         )
         states = EquilibriumSolver(model).solve()
         for ph in (8.0, 8.5, 9.0):
@@ -306,7 +315,7 @@ class CoupledPhaseTests(unittest.TestCase):
                 ),
             },
         )
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         for name in ("AgCl(s)", "AgBr(s)"):
             self.assertEqual(state.phases[name].status, "present")
             self.assertAlmostEqual(state.phases[name].saturation_index, 0.0, places=8)
@@ -335,8 +344,16 @@ class CoupledPhaseTests(unittest.TestCase):
                 "Ag+": Species(1),
                 "Cl-": Species(-1),
                 "Br-": Species(-1),
+                "Na+": Species(1),
             },
-            {"Ag+": 0.01, "Cl-": 0.01, "Br-": 0.000000001},
+            {
+                "Ag+": 0.01,
+                "Cl-": 0.01,
+                "Br-": 1e-9,
+                "Na+": 1e-9,
+                "AgCl(s)": 0.0,
+                "AgBr(s)": 0.0,
+            },
             {
                 "AgCl(s)": silver_chloride_phase(),
                 "AgBr(s)": Phase(
@@ -345,9 +362,7 @@ class CoupledPhaseTests(unittest.TestCase):
                 ),
             },
         )
-        model.initial_amounts["AgCl(s)"] = 0.0
-        model.initial_amounts["AgBr(s)"] = 0.0
-        state = EquilibriumSolver(model).solve_at(7.0)
+        state = EquilibriumSolver(model).solve_initial()
         self.assertEqual(state.phases["AgCl(s)"].status, "present")
         self.assertEqual(state.phases["AgBr(s)"].status, "absent")
         self.assertLess(state.phases["AgBr(s)"].saturation_index, -1.0)

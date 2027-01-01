@@ -158,8 +158,12 @@ class ParserTests(unittest.TestCase):
             '"initial_amounts":{"HA":0.1,"water":"inf"},'
             '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
         )
-        state = EquilibriumSolver(self.parse(text)).solve_at(7.0)
-        self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-7, places=15)
+        state = EquilibriumSolver(self.parse(text)).solve_initial()
+        self.assertAlmostEqual(
+            state.concentrations["H⁺"] * state.concentrations["OH⁻"],
+            1e-14,
+            places=22,
+        )
         self.assertTrue(
             math.isclose(
                 state.concentrations["HA"] + state.concentrations["A-"],
@@ -168,6 +172,102 @@ class ParserTests(unittest.TestCase):
             )
         )
         self.assertEqual(state.phases["water"].status, "excess")
+
+    def test_adjusters_default_to_no_configured_sides(self):
+        self.assertEqual(self.parse(base_input()).adjusters, {})
+        empty = base_input()[:-1] + ',"adjusters":{}}'
+        self.assertEqual(self.parse(empty).adjusters, {})
+
+    def test_adjusters_parse_name_and_positive_integer_additions(self):
+        text = base_input().replace(
+            '"H⁺":{"charge":1}', '"H⁺":{"charge":1},"Cl⁻":{"charge":-1}'
+        )
+        text = text[:-1] + (
+            ',"adjusters":{"decrease":{"name":"HCl",'
+            '"additions":{"H⁺":1,"Cl⁻":1}},"increase":{"name":"NaA",'
+            '"additions":{"A":2}}}}'
+        )
+        adjusters = self.parse(text).adjusters
+        self.assertEqual(adjusters["decrease"].name, "HCl")
+        self.assertEqual(adjusters["decrease"].additions, {"H⁺": 1, "Cl⁻": 1})
+        self.assertEqual(adjusters["increase"].name, "NaA")
+        self.assertEqual(adjusters["increase"].additions, {"A": 2})
+
+    def test_adjusters_are_strictly_validated(self):
+        cases = [
+            (
+                ('"adjusters":{"acid":{"name":"HCl",'
+                '"additions":{"H⁺":1}}}'),
+                "Unexpected keys in adjusters definition: acid",
+            ),
+            (
+                '"adjusters":{"decrease":{"additions":{"A":1}}}',
+                "needs name",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"HCl"}}',
+                "needs additions",
+            ),
+            (
+                ('"adjusters":{"decrease":{"name":"HCl",'
+                '"additions":{"A":1},"extra":1}}'),
+                "Unexpected keys in decrease adjuster definition: extra",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":" ","additions":{"A":1}}}',
+                "must not be empty",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"Empty","additions":{}}}',
+                "must not be empty",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"Bad","additions":{"missing":1}}}',
+                "unknown aqueous species",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"Bad","additions":{"A":0}}}',
+                "positive integers",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"Bad","additions":{"A":-1}}}',
+                "positive integers",
+            ),
+            (
+                '"adjusters":{"decrease":{"name":"Bad","additions":{"A":1.0}}}',
+                "adjuster addition coefficient",
+            ),
+            (
+                ('"adjusters":{"decrease":{"name":"Same","additions":{"A":1}},'
+                '"increase":{"name":"Same","additions":{"A":1}}}'),
+                "Adjuster names must be unique: Same",
+            ),
+        ]
+        for fields, message in cases:
+            with self.subTest(message=message):
+                text = base_input()[:-1] + "," + fields + "}"
+                with self.assertRaisesRegex((ValueError, TypeError), message):
+                    self.parse(text)
+
+    def test_adjuster_additions_cannot_name_pure_phases(self):
+        text = base_input(
+            phases='{"P":{"k":2.0,"nu":{"P":-1,"A":1}}}',
+            amounts='{"A":0.1,"P":0.0}',
+        )[:-1] + (
+            ',"adjusters":{"decrease":{"name":"Padd","additions":{"P":1}}}}'
+        )
+        with self.assertRaisesRegex(ValueError, "not a phase"):
+            self.parse(text)
+
+    def test_adjuster_unit_dose_must_be_electrically_neutral(self):
+        text = base_input()[:-1] + (
+            ',"adjusters":{"decrease":{"name":"H","additions":{"H⁺":1}}}'
+        )
+        text = text + "}"
+        with self.assertRaisesRegex(
+            ValueError, "Adjuster 'decrease'.*not charge-balanced: net charge 1"
+        ):
+            self.parse(text)
 
     def test_removed_component_fields_are_rejected(self):
         species = base_input().replace(

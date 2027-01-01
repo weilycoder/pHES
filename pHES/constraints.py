@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from .models import Phase, Reaction, Species
+from .models import Adjuster, Phase, Reaction, Species
 
 
 @dataclass(frozen=True)
@@ -25,23 +25,20 @@ def validate_constraints(
     reactions: dict[str, Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
-    fixed_species: str | None = None,
 ) -> EquilibriumConstraints:
     """Validate the reaction network and derive its conserved material space.
 
     The formula matrix is a basis of the right nullspace of all homogeneous
-    and dissolution stoichiometry. Formula vectors of the fixed species and of
-    every excess phase are open directions, so those rows are projected out of
-    the material balances.
+    and dissolution stoichiometry. Formula vectors of every excess phase are
+    open directions, so those rows are projected out of the material balances.
+    No aqueous species is fixed or open; explicit reagent additions supply the
+    material needed to move an aqueous concentration away from the closed
+    equilibrium.
     """
     collisions = set(species) & set(phases)
     if collisions:
         raise ValueError(
             "Names cannot be both species and phases: " + ", ".join(sorted(collisions))
-        )
-    if fixed_species is not None and fixed_species not in species:
-        raise ValueError(
-            f"Independent variable species is not declared: {fixed_species!r}"
         )
 
     for name, reaction in reactions.items():
@@ -139,10 +136,7 @@ def validate_constraints(
     conservation_count = formula.shape[1]
     open_rows = [
         formula[index[name]]
-        for name in (
-            *((fixed_species,) if fixed_species is not None else ()),
-            *excess_phases,
-        )
+        for name in excess_phases
     ]
     if conservation_count == 0:
         projection = np.empty((0, 0), dtype=float)
@@ -162,10 +156,7 @@ def validate_constraints(
         projection = right_vectors[rank:, :].T
 
     formula = formula @ projection
-    for name in (
-        *((fixed_species,) if fixed_species is not None else ()),
-        *excess_phases,
-    ):
+    for name in excess_phases:
         formula[index[name]] = 0.0
 
     finite_amounts = np.zeros(total_count, dtype=float)
@@ -176,9 +167,7 @@ def validate_constraints(
     inventory_scale = np.abs(formula).T @ finite_amounts
 
     return EquilibriumConstraints(
-        unknown_species=tuple(
-            name for name in species if name != fixed_species
-        ),
+        unknown_species=tuple(species),
         species_formula=formula[: len(species_names)],
         phase_formula=formula[len(species_names) :],
         inventory=inventory,
@@ -193,13 +182,15 @@ def validate_charge_balance(
     reactions: dict[str, Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
+    adjusters: dict[str, Adjuster] | None = None,
 ) -> None:
     """Validate the charge consistency of parsed model records.
 
     Every homogeneous and dissolution reaction must conserve charge, each pure
-    phase is treated as neutral, and finite initial additions must have zero net
-    charge. Unknown participants are left for the structural validator to report,
-    so this check can run before reactions and phases have been fully validated.
+    phase is treated as neutral, each unit dose of an explicit adjuster must be
+    neutral, and finite initial additions must have zero net charge. Unknown
+    participants are left for the structural validator to report, so this check
+    can run before reactions and phases have been fully validated.
     """
     declared_species = set(species)
     for name, reaction in reactions.items():
@@ -227,6 +218,20 @@ def validate_charge_balance(
             raise ValueError(
                 f"Dissolution reaction for phase {name!r} is not charge-balanced: "
                 f"net aqueous charge {net_charge}"
+            )
+
+    for side, adjuster in (adjusters or {}).items():
+        if not set(adjuster.additions) <= declared_species:
+            continue
+        net_charge = sum(
+            coefficient * species[participant].charge
+            for participant, coefficient in adjuster.additions.items()
+        )
+        if net_charge:
+            raise ValueError(
+                f"Adjuster {side!r} ({adjuster.name!r}) additions are not "
+                f"charge-balanced: net charge {net_charge}; declare all "
+                "counterions explicitly"
             )
 
     charge_terms = [
@@ -265,7 +270,6 @@ def validate_charge_balance_constraints(
         reactions,
         phases,
         initial_amounts,
-        fixed_species=None,
     )
     validate_charge_balance(species, reactions, phases, initial_amounts)
     return constraints

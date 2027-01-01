@@ -24,10 +24,9 @@ def main(argv: list[str] | None = None) -> None:
     try:
         equilibrium = EquilibriumInput(args.input_file)
         solver = EquilibriumSolver(equilibrium)
+        initial_state = solver.solve_initial()
         results = solver.solve()
-        initial_state = (
-            solver.solve_initial() if equilibrium.mark_initial else None
-        )
+        marker = initial_state if equilibrium.mark_initial else None
     except (
         OSError,
         UnicodeError,
@@ -41,7 +40,7 @@ def main(argv: list[str] | None = None) -> None:
     plot_speciation(
         results,
         species=equilibrium.display_species,
-        initial_state=initial_state,
+        initial_state=marker,
     )
     plt.show()
 

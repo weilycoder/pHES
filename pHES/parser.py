@@ -5,7 +5,7 @@ import pyjson5
 
 from .constraints import validate_charge_balance
 from .grid import IndependentVariable, default_variable_label, point_count
-from .models import Phase, Reaction, Species, require_type
+from .models import Adjuster, Phase, Reaction, Species, require_type
 
 _MISSING = object()
 
@@ -119,6 +119,31 @@ class EquilibriumInput:
                 "Missing initial amounts for phases: " + ", ".join(missing)
             )
 
+        self.adjusters: dict[str, Adjuster] = {}
+        raw_adjusters = data.pop("adjusters", _MISSING)
+        if raw_adjusters is not _MISSING:
+            adjusters = require_type(raw_adjusters, dict, "adjusters")
+            unexpected = set(adjusters) - {"decrease", "increase"}
+            if unexpected:
+                raise ValueError(
+                    "Unexpected keys in adjusters definition: "
+                    + ", ".join(sorted(unexpected))
+                )
+            for side in ("decrease", "increase"):
+                if side not in adjusters:
+                    continue
+                self.adjusters[side] = self._parse_adjuster(
+                    side, adjusters[side]
+                )
+            names = [adjuster.name for adjuster in self.adjusters.values()]
+            duplicates = sorted(
+                {name for name in names if names.count(name) > 1}
+            )
+            if duplicates:
+                raise ValueError(
+                    "Adjuster names must be unique: " + ", ".join(duplicates)
+                )
+
         if "independent_variable" not in data:
             unexpected = ", ".join(sorted(data))
             message = "Input must define independent_variable"
@@ -195,4 +220,44 @@ class EquilibriumInput:
             self.reactions,
             self.phases,
             self.initial_amounts,
+            self.adjusters,
         )
+
+    def _parse_adjuster(self, side: str, raw: object) -> Adjuster:
+        definition = require_type(raw, dict, f"{side} adjuster")
+        unexpected = set(definition) - {"name", "additions"}
+        if unexpected:
+            raise ValueError(
+                f"Unexpected keys in {side} adjuster definition: "
+                + ", ".join(sorted(unexpected))
+            )
+        if "name" not in definition:
+            raise ValueError(f"{side} adjuster definition needs name")
+        name = require_type(definition["name"], str, f"{side} adjuster name")
+        if "additions" not in definition:
+            raise ValueError(f"{side} adjuster definition needs additions")
+        raw_additions = require_type(
+            definition["additions"], dict, f"{side} adjuster additions"
+        )
+        additions: dict[str, int] = {}
+        for species_name, coefficient in raw_additions.items():
+            require_type(species_name, str, "adjuster addition species")
+            if species_name not in self.species:
+                if species_name in self.phases:
+                    raise ValueError(
+                        f"{side} adjuster additions must use aqueous species, "
+                        f"not a phase: {species_name!r}"
+                    )
+                raise ValueError(
+                    f"{side} adjuster additions reference unknown aqueous "
+                    f"species: {species_name!r}"
+                )
+            value = require_type(
+                coefficient, int, "adjuster addition coefficient"
+            )
+            if value <= 0:
+                raise ValueError(
+                    "Adjuster addition coefficients must be positive integers"
+                )
+            additions[species_name] = value
+        return Adjuster(name=name, additions=additions)

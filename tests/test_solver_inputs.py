@@ -9,7 +9,7 @@ from typing import cast
 
 from pHES.__main__ import main
 from pHES.grid import IndependentVariable
-from pHES.parser import EquilibriumInput, Phase, Reaction, Species
+from pHES.parser import Adjuster, EquilibriumInput, Phase, Reaction, Species
 from pHES.solver import EquilibriumSolver
 
 DEFAULT_VARIABLE = IndependentVariable("H⁺", "pH", (7.0, 7.0, 1.0))
@@ -21,6 +21,7 @@ def model(
     phases=None,
     initial_amounts=None,
     variable=DEFAULT_VARIABLE,
+    adjusters=None,
 ):
     species = dict(species)
     if variable.species not in species:
@@ -36,6 +37,7 @@ def model(
             phases={} if phases is None else phases,
             initial_amounts={} if initial_amounts is None else initial_amounts,
             independent_variable=variable,
+            adjusters={} if adjusters is None else adjusters,
         ),
     )
 
@@ -43,26 +45,27 @@ def model(
 class SolverInputTests(unittest.TestCase):
     def test_inert_species_is_determined_by_its_initial_amount(self):
         equilibrium = model({"A": Species(0)}, initial_amounts={"A": 0.1})
-        state = EquilibriumSolver(equilibrium).solve_at(7.0)
+        state = EquilibriumSolver(equilibrium).solve_initial()
         self.assertAlmostEqual(state.concentrations["A"], 0.1, places=10)
         self.assertEqual(state.phases, {})
+        self.assertIsNone(state.adjuster)
+        self.assertEqual(state.dose, 0.0)
 
     def test_species_with_no_source_goes_to_the_numerical_zero_limit(self):
         equilibrium = model(
             {"A": Species(0), "B": Species(0)},
             initial_amounts={"A": 0.0},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertLess(concentrations["A"], 1e-100)
         self.assertLess(concentrations["B"], 1e-100)
-        self.assertAlmostEqual(concentrations["H⁺"], 1e-7, places=15)
 
     def test_unconnected_species_are_independent_pools(self):
         equilibrium = model(
             {"A": Species(0), "B": Species(0)},
             initial_amounts={"A": 0.1},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertAlmostEqual(concentrations["A"], 0.1, places=10)
         self.assertLess(concentrations["B"], 1e-100)
 
@@ -72,7 +75,7 @@ class SolverInputTests(unittest.TestCase):
             {"K": Reaction(1.0, {"A": -1, "B": 1})},
             initial_amounts={"A": 0.1},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertAlmostEqual(concentrations["A"], 0.05, places=10)
         self.assertAlmostEqual(concentrations["B"], 0.05, places=10)
 
@@ -88,22 +91,23 @@ class SolverInputTests(unittest.TestCase):
 
     def test_phase_formula_is_inferred_from_its_dissolution_reaction(self):
         equilibrium = model(
-            {"Ag+": Species(1)},
+            {"Ag+": Species(1), "Cl-": Species(-1)},
             phases={
                 "AgCl(s)": Phase(
                     1e-10,
-                    {"AgCl(s)": -1, "Ag+": 1},
+                    {"AgCl(s)": -1, "Ag+": 1, "Cl-": 1},
                 )
             },
             initial_amounts={"AgCl(s)": 0.1},
         )
-        state = EquilibriumSolver(equilibrium).solve_at(7.0)
+        state = EquilibriumSolver(equilibrium).solve_initial()
         phase = state.phases["AgCl(s)"]
         self.assertEqual(phase.status, "present")
-        self.assertAlmostEqual(state.concentrations["Ag+"], 1e-10, places=18)
+        self.assertAlmostEqual(state.concentrations["Ag+"], 1e-5, places=12)
+        self.assertAlmostEqual(state.concentrations["Cl-"], 1e-5, places=12)
         amount = phase.amount
         assert amount is not None
-        self.assertTrue(math.isclose(amount, 0.1 - 1e-10, rel_tol=1e-12))
+        self.assertTrue(math.isclose(amount, 0.1 - 1e-5, rel_tol=1e-12))
 
     def test_phase_needs_minus_one_dissolution_coefficient(self):
         equilibrium = model(
@@ -123,26 +127,38 @@ class SolverInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least one aqueous species"):
             EquilibriumSolver(equilibrium)
 
-    def test_fixed_hydrogen_ion_is_available_to_mass_action(self):
+    def test_adjuster_can_make_the_independent_species_enter_mass_action(self):
         equilibrium = model(
             {
                 "H⁺": Species(1),
+                "OH⁻": Species(-1),
                 "HA": Species(0),
                 "A-": Species(-1),
+                "Cl-": Species(-1),
             },
             {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
-            initial_amounts={"HA": 0.1},
+            {
+                "water": Phase(
+                    1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1}
+                )
+            },
+            {"HA": 0.1, "water": float("inf")},
+            adjusters={
+                "decrease": Adjuster("HCl", {"H⁺": 1, "Cl-": 1}),
+            },
         )
-        state = EquilibriumSolver(equilibrium).solve_at(7.0)
-        self.assertAlmostEqual(state.concentrations["H⁺"], 1e-7, places=15)
+        state = EquilibriumSolver(equilibrium).solve_at(2.0)
+        self.assertEqual(state.adjuster, "HCl")
+        self.assertGreater(state.dose, 0.0)
+        self.assertAlmostEqual(state.concentrations["H⁺"], 1e-2, places=15)
         self.assertTrue(
             math.isclose(
-                state.concentrations["A-"], 0.1 * 1e-5 / (1e-5 + 1e-7), rel_tol=1e-9
+                state.concentrations["A-"], 0.1 * 1e-5 / (1e-5 + 1e-2), rel_tol=1e-9
             )
         )
         self.assertTrue(
             math.isclose(
-                state.concentrations["HA"], 0.1 * 1e-7 / (1e-5 + 1e-7), rel_tol=1e-9
+                state.concentrations["HA"], 0.1 * 1e-2 / (1e-5 + 1e-2), rel_tol=1e-9
             )
         )
 
@@ -157,8 +173,8 @@ class SolverInputTests(unittest.TestCase):
             {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
             initial_amounts={"HA": 0.1},
         )
-        state = EquilibriumSolver(equilibrium).solve_at(7.0)
-        self.assertLess(state.concentrations["OH⁻"], 1e-8)
+        state = EquilibriumSolver(equilibrium).solve_initial()
+        self.assertLess(state.concentrations["OH⁻"], 1e-100)
         self.assertTrue(
             math.isclose(
                 state.concentrations["HA"] + state.concentrations["A-"],
@@ -177,7 +193,7 @@ class SolverInputTests(unittest.TestCase):
             initial_amounts={"P": float("inf"), "Q": float("inf")},
         )
         with self.assertRaisesRegex(RuntimeError, "No feasible constrained equilibrium"):
-            EquilibriumSolver(equilibrium).solve_at(7.0)
+            EquilibriumSolver(equilibrium).solve_initial()
 
     def test_cli_reports_missing_file_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:

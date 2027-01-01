@@ -7,6 +7,8 @@
     "Ag⁺": { charge: 1 },
     "Ag(NH₃)₂⁺": { charge: 1 },
     "Cl⁻": { charge: -1 },
+    "Na⁺": { charge: 1 },
+    "NO₃⁻": { charge: -1 },
   },
   reactions: {
     // NH₄⁺ ⇌ NH₃ + H⁺，Ka = 5.6e-10
@@ -51,6 +53,16 @@
     water: "inf",
   },
   display_species: ["NH₃", "NH₄⁺", "Ag⁺", "Ag(NH₃)₂⁺"],
+  adjusters: {
+    decrease: {
+      name: "HNO₃",
+      additions: { "H⁺": 1, "NO₃⁻": 1 },
+    },
+    increase: {
+      name: "NaOH",
+      additions: { "Na⁺": 1, "OH⁻": 1 },
+    },
+  },
   independent_variable: {
     species: "H⁺",
     label: "pH",

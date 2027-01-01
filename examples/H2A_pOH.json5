@@ -1,30 +1,42 @@
 {
-  "species": {
-    "H⁺": { "charge": 1 },
-    "OH⁻": { "charge": -1 },
-    "H₂A": { "charge": 0 },
-    "HA⁻": { "charge": -1 },
-    "A²⁻": { "charge": -2 },
+  species: {
+    "H⁺": { charge: 1 },
+    "OH⁻": { charge: -1 },
+    "H₂A": { charge: 0 },
+    "HA⁻": { charge: -1 },
+    "A²⁻": { charge: -2 },
+    "Cl⁻": { charge: -1 },
+    "Na⁺": { charge: 1 },
   },
-  "reactions": {
-    "Ka1": { "k": 4.2e-7, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
-    "Ka2": { "k": 5.6e-11, "nu": { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
+  reactions: {
+    Ka1: { k: 4.2e-7, nu: { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
+    Ka2: { k: 5.6e-11, nu: { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
   },
-  "phases": {
-    "water": {
-      "k": 1.0e-14,
-      "nu": { "water": -1, "H⁺": 1, "OH⁻": 1 },
+  phases: {
+    water: {
+      k: 1.0e-14,
+      nu: { water: -1, "H⁺": 1, "OH⁻": 1 },
     },
   },
-  "initial_amounts": {
+  initial_amounts: {
     "H₂A": 0.1,
-    "water": "inf",
+    water: "inf",
   },
-  "display_species": ["H₂A", "HA⁻", "A²⁻"],
-  // OH⁻ is fixed at 10^-pOH; H⁺ is solved from the water equilibrium.
-  "independent_variable": {
-    "species": "OH⁻",
-    "label": "pOH",
-    "grid": [0.0, 14.0, 0.1],
+  display_species: ["H₂A", "HA⁻", "A²⁻"],
+  // The decrease side lowers pOH (adds OH⁻ as NaOH); the increase side adds HCl.
+  adjusters: {
+    decrease: {
+      name: "NaOH",
+      additions: { "Na⁺": 1, "OH⁻": 1 },
+    },
+    increase: {
+      name: "HCl",
+      additions: { "H⁺": 1, "Cl⁻": 1 },
+    },
+  },
+  independent_variable: {
+    species: "OH⁻",
+    label: "pOH",
+    grid: [0.0, 14.0, 0.1],
   },
 }

@@ -11,6 +11,8 @@ H2A_INPUT = """
     "H₂A": { "charge": 0 },
     "HA⁻": { "charge": -1 },
     "A²⁻": { "charge": -2 },
+    "Cl⁻": { "charge": -1 },
+    "Na⁺": { "charge": 1 },
   },
   "reactions": {
     "Ka1": { "k": 4.2e-07, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
@@ -24,9 +26,21 @@ H2A_INPUT = """
   },
   "initial_amounts": {
     "H₂A": 0.1,
+    "Cl⁻": 0.001,
+    "Na⁺": 0.001,
     "water": "inf",
   },
   "display_species": ["H₂A", "HA⁻", "A²⁻"],
+  "adjusters": {
+    "decrease": {
+      "name": "HCl",
+      "additions": { "H⁺": 1, "Cl⁻": 1 },
+    },
+    "increase": {
+      "name": "NaOH",
+      "additions": { "Na⁺": 1, "OH⁻": 1 },
+    },
+  },
   "mark-initial": true,
   "independent_variable": {
     "species": "H⁺",
@@ -44,6 +58,8 @@ H2A_POH_INPUT = """
     "H₂A": { "charge": 0 },
     "HA⁻": { "charge": -1 },
     "A²⁻": { "charge": -2 },
+    "Cl⁻": { "charge": -1 },
+    "Na⁺": { "charge": 1 },
   },
   "reactions": {
     "Ka1": { "k": 4.2e-7, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
@@ -57,9 +73,21 @@ H2A_POH_INPUT = """
   },
   "initial_amounts": {
     "H₂A": 0.1,
+    "Cl⁻": 0.001,
+    "Na⁺": 0.001,
     "water": "inf",
   },
   "display_species": ["H₂A", "HA⁻", "A²⁻"],
+  "adjusters": {
+    "decrease": {
+      "name": "NaOH",
+      "additions": { "Na⁺": 1, "OH⁻": 1 },
+    },
+    "increase": {
+      "name": "HCl",
+      "additions": { "H⁺": 1, "Cl⁻": 1 },
+    },
+  },
   "independent_variable": {
     "species": "OH⁻",
     "label": "pOH",
@@ -77,6 +105,8 @@ CACO3_INPUT = """
     "H₂CO₃": { "charge": 0 },
     "HCO₃⁻": { "charge": -1 },
     "CO₃²⁻": { "charge": -2 },
+    "Cl⁻": { "charge": -1 },
+    "Na⁺": { "charge": 1 },
   },
   "reactions": {
     "Ka1": { "k": 4.3e-7, "nu": { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
@@ -97,6 +127,16 @@ CACO3_INPUT = """
     "water": "inf",
   },
   "display_species": ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"],
+  "adjusters": {
+    "decrease": {
+      "name": "HCl",
+      "additions": { "H⁺": 1, "Cl⁻": 1 },
+    },
+    "increase": {
+      "name": "NaOH",
+      "additions": { "Na⁺": 1, "OH⁻": 1 },
+    },
+  },
   "independent_variable": {
     "species": "H⁺",
     "label": "pH",

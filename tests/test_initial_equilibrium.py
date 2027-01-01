@@ -1,7 +1,4 @@
-import contextlib
-import io
 import math
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +17,11 @@ from pHES.solver import EquilibriumSolver
 from pHES.visualizer import plot_speciation
 from tests.fixtures import CACO3_INPUT, H2A_INPUT, parse_input
 
+BOTH_ADJUSTERS = (
+    '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}},'
+    '"increase":{"name":"NaOH","additions":{"Na⁺":1,"OH⁻":1}}}'
+)
+
 
 def acid_input(
     *,
@@ -28,18 +30,20 @@ def acid_input(
     variable: str = "H⁺",
     label: str = "pH",
     mark: object | None = None,
+    adjusters: str | None = None,
 ) -> str:
     mark_field = "" if mark is None else f',"mark-initial":{mark}'
+    adjuster_field = "" if adjusters is None else f',"adjusters":{adjusters}'
     return (
         '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1},'
-        '"Cl⁻":{"charge":-1}},"reactions":{},'
+        '"Cl⁻":{"charge":-1},"Na⁺":{"charge":1}},"reactions":{},'
         '"phases":{"water":{"k":1e-14,'
         '"nu":{"water":-1,"H⁺":1,"OH⁻":1}}},'
         f'"initial_amounts":{{"H⁺":{float(amount)!r},"Cl⁻":{float(amount)!r},'
         '"water":"inf"},'
         f'"independent_variable":{{"species":"{variable}","label":"{label}",'
         f'"grid":[{grid[0]!r},{grid[1]!r},{grid[2]!r}]}}'
-        f"{mark_field}}}"
+        f"{mark_field}{adjuster_field}}}"
     )
 
 
@@ -61,14 +65,22 @@ class InitialMarkerInputTests(unittest.TestCase):
 
 
 class InitialEquilibriumTests(unittest.TestCase):
-    def test_initial_state_is_the_neutral_closed_system_not_a_scan_point(self):
-        equilibrium = parse_text(acid_input(grid=(0.1, 2.1, 0.4)))
+    def test_closed_state_is_always_the_origin_of_the_results(self):
+        equilibrium = parse_text(
+            acid_input(grid=(0.1, 2.1, 0.4), adjusters=BOTH_ADJUSTERS)
+        )
         solver = EquilibriumSolver(equilibrium)
         initial = solver.solve_initial()
         scan = solver.solve()
 
         self.assertAlmostEqual(initial.value, 1.0, places=10)
-        self.assertNotIn(initial.value, scan)
+        self.assertIn(initial.value, scan)
+        self.assertIs(scan[initial.value], initial)
+        self.assertIsNone(initial.adjuster)
+        self.assertEqual(initial.dose, 0.0)
+        self.assertLess(initial.value, min(
+            value for value in scan if value > initial.value
+        ) if any(value > initial.value for value in scan) else math.inf)
         self.assertAlmostEqual(initial.concentrations["H⁺"], 0.1, places=10)
         self.assertAlmostEqual(initial.concentrations["Cl⁻"], 0.1, places=10)
         charge = sum(
@@ -77,12 +89,40 @@ class InitialEquilibriumTests(unittest.TestCase):
         )
         self.assertLess(abs(charge), 1e-12)
 
-        scan_at_seven = solver.solve_at(7.0)
-        scan_charge = sum(
+        at_two = solver.solve_at(2.0)
+        self.assertEqual(at_two.adjuster, "NaOH")
+        self.assertGreater(at_two.dose, 0.0)
+        charge = sum(
             equilibrium.species[name].charge * concentration
-            for name, concentration in scan_at_seven.concentrations.items()
+            for name, concentration in at_two.concentrations.items()
         )
-        self.assertAlmostEqual(scan_charge, -0.1, places=10)
+        self.assertLess(abs(charge), 1e-12)
+
+    def test_no_configured_adjuster_returns_only_the_closed_point(self):
+        solver = EquilibriumSolver(parse_text(acid_input(grid=(0.0, 14.0, 0.5))))
+        initial = solver.solve_initial()
+        scan = solver.solve()
+        self.assertEqual(len(scan), 1)
+        self.assertIn(initial.value, scan)
+        self.assertEqual(scan[initial.value].dose, 0.0)
+
+    def test_missing_side_is_silently_truncated(self):
+        only_decrease = (
+            '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}}}'
+        )
+        solver = EquilibriumSolver(
+            parse_text(
+                acid_input(
+                    grid=(0.0, 2.0, 0.5),
+                    adjusters=only_decrease,
+                )
+            )
+        )
+        initial = solver.solve_initial()
+        scan = solver.solve()
+        self.assertTrue(all(value <= initial.value for value in scan))
+        self.assertIn(0.0, scan)
+        self.assertNotIn(2.0, scan)
 
     def test_initial_state_reports_the_configured_variable(self):
         equilibrium = parse_text(
@@ -140,24 +180,42 @@ class InitialEquilibriumTests(unittest.TestCase):
         )
         self.assertLess(abs(charge), 1e-12)
 
-    def test_initial_coordinate_outside_the_scanned_grid_is_rejected(self):
+    def test_initial_coordinate_may_lie_outside_the_configured_grid(self):
         cases = (
-            (0.003, (0.0, 3.0, 1.1), "[0, 2.2]"),
-            (0.1, (2.0, 14.0, 1.0), "[2, 14]"),
+            (0.003, (0.0, 3.0, 1.1)),
+            (0.1, (2.0, 14.0, 1.0)),
         )
-        for amount, grid, scanned_range in cases:
+        for amount, grid in cases:
             with self.subTest(amount=amount, grid=grid):
-                equilibrium = parse_text(acid_input(amount=amount, grid=grid))
-                with self.assertRaisesRegex(
-                    ValueError,
-                    rf"outside the scanned pH range {re.escape(scanned_range)}",
-                ):
-                    EquilibriumSolver(equilibrium).solve_initial()
+                equilibrium = parse_text(
+                    acid_input(
+                        amount=amount,
+                        grid=grid,
+                        adjusters=BOTH_ADJUSTERS,
+                    )
+                )
+                solver = EquilibriumSolver(equilibrium)
+                initial = solver.solve_initial()
+                scan = solver.solve()
+                self.assertIn(initial.value, scan)
+                self.assertNotEqual(initial.value, 0.0)
+                if amount == 0.003:
+                    self.assertGreater(initial.value, 2.2)
+                else:
+                    self.assertLess(initial.value, 2.0)
+                    self.assertIn(2.0, scan)
+                for value, state in scan.items():
+                    if value == initial.value:
+                        self.assertEqual(state.dose, 0.0)
+                    else:
+                        self.assertGreater(state.dose, 0.0)
 
 
 class InitialMarkerVisualizationTests(unittest.TestCase):
-    def test_plot_marks_initial_state_without_inserting_a_scan_point(self):
-        equilibrium = parse_text(acid_input(grid=(0.1, 2.1, 0.4)))
+    def test_plot_marks_initial_state_without_changing_the_results(self):
+        equilibrium = parse_text(
+            acid_input(grid=(0.1, 2.1, 0.4), adjusters=BOTH_ADJUSTERS)
+        )
         solver = EquilibriumSolver(equilibrium)
         scan = solver.solve()
         initial = solver.solve_initial()
@@ -179,17 +237,31 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
                     for value in cast(tuple[float, ...], marker.get_xdata())
                 )
             )
-            self.assertIn(
-                "no added acid/base", cast(str, marker.get_label())
-            )
+            self.assertIn("no added acid/base", cast(str, marker.get_label()))
             self.assertEqual(len(scan), result_count)
-            self.assertNotIn(initial.value, scan)
+            self.assertIn(initial.value, scan)
+        finally:
+            plt.close(figure)
+
+    def test_plot_does_not_add_a_redundant_vertical_line_for_a_single_point(self):
+        equilibrium = parse_text(acid_input())
+        solver = EquilibriumSolver(equilibrium)
+        scan = solver.solve()
+        self.assertEqual(len(scan), 1)
+        figure, axes = plot_speciation(scan, initial_state=solver.solve_initial())
+        try:
+            labels = [cast(str, line.get_label()) for line in axes.lines]
+            self.assertFalse(any(label.startswith("Initial pH = ") for label in labels))
         finally:
             plt.close(figure)
 
     def test_plot_rejects_an_initial_state_outside_the_plotted_range(self):
         equilibrium = parse_text(
-            acid_input(grid=(0.0, 2.0, 0.5), mark="true")
+            acid_input(
+                grid=(0.0, 2.0, 0.5),
+                mark="true",
+                adjusters=BOTH_ADJUSTERS,
+            )
         )
         solver = EquilibriumSolver(equilibrium)
         initial = solver.solve_initial()
@@ -199,7 +271,9 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
             plot_speciation(results, initial_state=initial)
 
     def test_plot_rejects_an_initial_state_with_a_different_variable(self):
-        equilibrium = parse_text(acid_input(grid=(0.0, 2.0, 0.5)))
+        equilibrium = parse_text(
+            acid_input(grid=(0.0, 2.0, 0.5), adjusters=BOTH_ADJUSTERS)
+        )
         solver = EquilibriumSolver(equilibrium)
         results = solver.solve()
         initial = EquilibriumSolver(
@@ -217,7 +291,11 @@ class InitialMarkerCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
             path.write_text(
-                acid_input(grid=(0.0, 2.0, 0.5), mark="true"),
+                acid_input(
+                    grid=(0.0, 2.0, 0.5),
+                    mark="true",
+                    adjusters=BOTH_ADJUSTERS,
+                ),
                 encoding="utf-8",
             )
             with (
@@ -231,8 +309,9 @@ class InitialMarkerCliTests(unittest.TestCase):
         assert initial is not None
         self.assertAlmostEqual(initial.value, 1.0, places=10)
         self.assertEqual(initial.variable, "pH")
+        self.assertIn(initial.value, plot.call_args.args[0])
 
-    def test_cli_omits_the_initial_state_without_mark_initial(self):
+    def test_cli_omits_the_initial_marker_without_mark_initial(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
             path.write_text(acid_input(), encoding="utf-8")
@@ -244,26 +323,26 @@ class InitialMarkerCliTests(unittest.TestCase):
 
         self.assertIsNone(plot.call_args.kwargs["initial_state"])
 
-    def test_cli_reports_an_out_of_grid_initial_state_without_a_traceback(self):
+    def test_cli_still_plots_the_closed_state_outside_the_grid(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json5"
             path.write_text(
                 acid_input(amount=0.003, grid=(0.0, 3.0, 1.1), mark="true"),
                 encoding="utf-8",
             )
-            stderr = io.StringIO()
             with (
-                contextlib.redirect_stderr(stderr),
+                patch("pHES.__main__.plot_speciation") as plot,
                 patch("pHES.__main__.plt.show") as show,
-                self.assertRaises(SystemExit) as raised,
             ):
                 main([str(path)])
 
-        self.assertEqual(raised.exception.code, 2)
-        message = stderr.getvalue()
-        self.assertIn("outside the scanned pH range [0, 2.2]", message)
-        self.assertNotIn("Traceback", message)
-        show.assert_not_called()
+        results = plot.call_args.args[0]
+        self.assertEqual(len(results), 1)
+        initial = plot.call_args.kwargs["initial_state"]
+        self.assertIsNotNone(initial)
+        assert initial is not None
+        self.assertAlmostEqual(initial.value, 2.52287874528, places=8)
+        show.assert_called_once()
 
 
 if __name__ == "__main__":

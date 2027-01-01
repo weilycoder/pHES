@@ -2,10 +2,11 @@ import math
 import unittest
 
 from pHES.constraints import (
+    validate_charge_balance,
     validate_charge_balance_constraints,
     validate_constraints,
 )
-from pHES.models import Phase, Reaction, Species
+from pHES.models import Adjuster, Phase, Reaction, Species
 
 
 def neutral_model():
@@ -95,16 +96,33 @@ class ChargeBalanceInputTests(unittest.TestCase):
 
         validate_charge_balance_constraints(species, {}, {}, initial_amounts)
 
-    def test_ordinary_constraints_do_not_apply_charge_checks(self):
+    def test_ordinary_constraints_keep_every_aqueous_species_open_to_material(self):
         species = {"H⁺": Species(1), "A": Species(0)}
         reactions = {"leak": Reaction(1.0, {"A": -1, "H⁺": 1})}
         initial_amounts = {"H⁺": 0.1, "A": 0.0}
 
         constraints = validate_constraints(
-            species, reactions, {}, initial_amounts, fixed_species="H⁺"
+            species, reactions, {}, initial_amounts
         )
 
-        self.assertEqual(constraints.unknown_species, ("A",))
+        self.assertEqual(constraints.unknown_species, ("H⁺", "A"))
+
+    def test_adjuster_additions_must_be_charge_balanced(self):
+        model = neutral_model()
+        with self.assertRaisesRegex(
+            ValueError, "Adjuster 'decrease'.*not charge-balanced: net charge 1"
+        ):
+            validate_charge_balance(
+                **model,
+                adjusters={"decrease": Adjuster("HCl", {"H⁺": 1})},
+            )
+
+    def test_neutral_adjuster_is_accepted(self):
+        model = neutral_model()
+        validate_charge_balance(
+            **model,
+            adjusters={"decrease": Adjuster("HCl", {"H⁺": 1, "A⁻": 1})},
+        )
 
 
 if __name__ == "__main__":

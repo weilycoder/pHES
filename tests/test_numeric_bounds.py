@@ -77,7 +77,7 @@ class NumericBoundsTests(unittest.TestCase):
                     {"K": Reaction(1.0, {"A": -1, "B": 1})},
                     {"A": total},
                 )
-                concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+                concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
                 self.assertTrue(
                     math.isclose(
                         concentrations["A"] + concentrations["B"],
@@ -95,7 +95,7 @@ class NumericBoundsTests(unittest.TestCase):
             {"K": Reaction(1e-100, {"A": -1, "B": 1})},
             {"A": 1e50},
         )
-        concentrations = EquilibriumSolver(equilibrium).solve_at(7.0).concentrations
+        concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertTrue(
             math.isclose(
                 concentrations["A"] + concentrations["B"], 1e50, rel_tol=1e-12
@@ -123,7 +123,7 @@ class NumericBoundsTests(unittest.TestCase):
                 equilibrium = make_equilibrium(
                     species, {}, {"AgCl(s)": total}, {"AgCl(s)": phase}
                 )
-                state = EquilibriumSolver(equilibrium).solve_at(7.0)
+                state = EquilibriumSolver(equilibrium).solve_initial()
                 phase_state = state.phases["AgCl(s)"]
                 if total > 1e-10:
                     self.assertEqual(phase_state.status, "present")
@@ -160,7 +160,7 @@ class NumericBoundsTests(unittest.TestCase):
                 equilibrium = make_equilibrium(
                     species, {}, {"AgCl(s)": float("inf")}, {"AgCl(s)": phase}
                 )
-                state = EquilibriumSolver(equilibrium).solve_at(7.0)
+                state = EquilibriumSolver(equilibrium).solve_initial()
                 self.assertEqual(state.phases["AgCl(s)"].status, "excess")
                 self.assertIsNone(state.phases["AgCl(s)"].amount)
                 self.assertTrue(

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping, Sequence
 
 import matplotlib.pyplot as plt
@@ -80,16 +81,25 @@ def plot_speciation(
                 f"Initial {initial_state.variable} {initial_state.value:g} is outside "
                 f"the plotted {inferred_label} range [{minimum:g}, {maximum:g}]"
             )
-        ax.axvline(
-            initial_state.value,
-            color="0.35",
-            linestyle="--",
-            linewidth=1.2,
-            label=(
-                f"Initial {initial_state.variable} = {initial_state.value:.4g} "
-                "(no added acid/base)"
-            ),
-        )
+        if not (
+            len(variable_values) == 1
+            and math.isclose(
+                variable_values[0],
+                initial_state.value,
+                rel_tol=1e-12,
+                abs_tol=0.0,
+            )
+        ):
+            ax.axvline(
+                initial_state.value,
+                color="0.35",
+                linestyle="--",
+                linewidth=1.2,
+                label=(
+                    f"Initial {initial_state.variable} = {initial_state.value:.4g} "
+                    "(no added acid/base)"
+                ),
+            )
 
     ax.set_xlabel(inferred_label if xlabel is None else xlabel)
     ax.set_ylabel("Concentration")

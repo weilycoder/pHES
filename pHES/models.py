@@ -63,3 +63,31 @@ class Phase:
             "Phase equilibrium constant",
         )
         self.nu = _stoichiometry(nu)
+
+
+class Adjuster:
+    """One explicitly composed reagent added per unit dose.
+
+    ``additions`` maps declared aqueous species names to strictly positive
+    stoichiometric coefficients. The parser checks that the species are
+    declared and that each unit dose is electrically neutral.
+    """
+
+    def __init__(self, name: str, additions: dict[str, int]):
+        self.name = require_type(name, str, "adjuster name")
+        if not self.name.strip():
+            raise ValueError("Adjuster name must not be empty")
+        raw = require_type(additions, dict, "adjuster additions")
+        if not raw:
+            raise ValueError("Adjuster additions must not be empty")
+        self.additions: dict[str, int] = {}
+        for species_name, coefficient in raw.items():
+            require_type(species_name, str, "adjuster addition species")
+            value = require_type(
+                coefficient, int, "adjuster addition coefficient"
+            )
+            if value <= 0:
+                raise ValueError(
+                    "Adjuster addition coefficients must be positive integers"
+                )
+            self.additions[species_name] = value

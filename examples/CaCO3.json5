@@ -1,39 +1,51 @@
 {
-  "species": {
-    "H⁺": { "charge": 1 },
-    "OH⁻": { "charge": -1 },
-    "Ca²⁺": { "charge": 2 },
+  species: {
+    "H⁺": { charge: 1 },
+    "OH⁻": { charge: -1 },
+    "Ca²⁺": { charge: 2 },
     // H₂CO₃ represents the neutral dissolved carbonic acid / CO2(aq) pool.
-    "H₂CO₃": { "charge": 0 },
-    "HCO₃⁻": { "charge": -1 },
-    "CO₃²⁻": { "charge": -2 },
+    "H₂CO₃": { charge: 0 },
+    "HCO₃⁻": { charge: -1 },
+    "CO₃²⁻": { charge: -2 },
+    "Cl⁻": { charge: -1 },
+    "Na⁺": { charge: 1 },
   },
-  "reactions": {
-    "Ka1": { "k": 4.3e-7, "nu": { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
-    "Ka2": { "k": 4.7e-11, "nu": { "HCO₃⁻": -1, "H⁺": 1, "CO₃²⁻": 1 } },
+  reactions: {
+    Ka1: { k: 4.3e-7, nu: { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
+    Ka2: { k: 4.7e-11, nu: { "HCO₃⁻": -1, "H⁺": 1, "CO₃²⁻": 1 } },
   },
-  "phases": {
+  phases: {
     // Calcite solubility product. At low pH the solid dissolves completely;
     // at higher pH part of the finite initial solid remains.
     "CaCO3(s)": {
-      "k": 3.3e-9,
-      "nu": { "CaCO3(s)": -1, "Ca²⁺": 1, "CO₃²⁻": 1 },
+      k: 3.3e-9,
+      nu: { "CaCO3(s)": -1, "Ca²⁺": 1, "CO₃²⁻": 1 },
     },
-    "water": {
-      "k": 1.0e-14,
-      "nu": { "water": -1, "H⁺": 1, "OH⁻": 1 },
+    water: {
+      k: 1.0e-14,
+      nu: { water: -1, "H⁺": 1, "OH⁻": 1 },
     },
   },
-  "initial_amounts": {
+  initial_amounts: {
     // Change 0.01 to "inf" to make CaCO3(s) an always-present reservoir.
     "CaCO3(s)": 0.01,
-    "water": "inf",
+    water: "inf",
   },
   // Show only the calcium and carbonate species; omit H⁺ and OH⁻.
-  "display_species": ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"],
-  "independent_variable": {
-    "species": "H⁺",
-    "label": "pH",
-    "grid": [4.0, 10.0, 0.1],
+  display_species: ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"],
+  adjusters: {
+    decrease: {
+      name: "HCl",
+      additions: { "H⁺": 1, "Cl⁻": 1 },
+    },
+    increase: {
+      name: "NaOH",
+      additions: { "Na⁺": 1, "OH⁻": 1 },
+    },
+  },
+  independent_variable: {
+    species: "H⁺",
+    label: "pH",
+    grid: [4.0, 10.0, 0.1],
   },
 }
