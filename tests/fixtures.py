@@ -41,7 +41,7 @@ H2A_INPUT = """
       "additions": { "Na⁺": 1, "OH⁻": 1 },
     },
   },
-  "mark-initial": true,
+  "mark_initial": true,
   "independent_variable": {
     "species": "H⁺",
     "label": "pH",

@@ -17,7 +17,7 @@ pHES 是一个 Python 包。它根据初始投入的物种和纯相、质量作�
 - 在求解前拒绝结构上约束不足的模型，并对候选的有限相状态检查饱和不等式。
 - 返回带相态、所用试剂名称和每升投料量的结构化结果，同时提供命令行绘图入口。
 - 可用可选的 `display_species` 配置只绘制已声明水溶液物种的一个子集。
-- 可用可选的 `mark-initial` 在浓度–自变量图上用竖直虚线标出闭合平衡坐标；闭合平衡本身无论该字段如何都会计算并作为结果点显示。
+- 可用可选的 `mark_initial` 在浓度–自变量图上用竖直虚线标出闭合平衡坐标；闭合平衡本身无论该字段如何都会计算并作为结果点显示。
 
 ## 环境要求与安装
 
@@ -37,7 +37,7 @@ poetry install
 poetry run python -m pHES examples/H2A.json5
 ```
 
-该示例声明了两种中性试剂：`HCl` 使 pH 减小，`NaOH` 使 pH 增大。程序先求解没有额外投料的闭合平衡，再向两侧求解可达网格点并显示水溶液物种浓度–pH 曲线；`mark-initial` 还会用竖直虚线标出闭合平衡约等于 pH 3.69 的位置。命令行只显示图形，不负责保存图片。
+该示例声明了两种中性试剂：`HCl` 使 pH 减小，`NaOH` 使 pH 增大。程序先求解没有额外投料的闭合平衡，再向两侧求解可达网格点并显示水溶液物种浓度–pH 曲线；`mark_initial` 还会用竖直虚线标出闭合平衡约等于 pH 3.69 的位置。命令行只显示图形，不负责保存图片。
 
 查看有限碳酸钙固体的相态随 pH 变化的示例：
 
@@ -59,7 +59,7 @@ poetry run python -m pHES --help
 
 ## 输入文件格式
 
-输入采用 JSON5，支持注释和尾随逗号。根对象必须包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable` 五项，可选 `adjusters`、`display_species` 和 `mark-initial`；其他根字段都是错误。旧的根字段 `pH` 不再被接受。旧的 `components` 字段也已删除。
+输入采用 JSON5，支持注释和尾随逗号。根对象必须包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable` 五项，可选 `adjusters`、`display_species` 和 `mark_initial`；其他根字段都是错误。旧的根字段 `pH` 不再被接受。旧的 `components` 字段也已删除。
 
 下面是含水的二元酸模型，配置了显式中性试剂 `HCl` 和 `NaOH`：
 
@@ -101,7 +101,7 @@ poetry run python -m pHES --help
     },
   },
   "display_species": ["H₂A", "HA⁻", "A²⁻"],
-  "mark-initial": true,
+  "mark_initial": true,
   "independent_variable": {
     "species": "H⁺",
     "label": "pH",
@@ -129,7 +129,7 @@ poetry run python -m pHES --help
 若要在图上用竖直虚线标出闭合平衡坐标，可增加：
 
 ```json5
-"mark-initial": true,
+"mark_initial": true,
 ```
 
 该字段只控制是否绘制额外的竖直标记，不控制闭合平衡是否计算，也不改变结果中的闭合点。
@@ -144,7 +144,7 @@ poetry run python -m pHES --help
 | `initial_amounts` | 对象 | 初始物质的量除以溶液体积。键是已声明的物种或相名；值是有限非负浮点数，或仅用于纯相的字符串 `"inf"`。单位必须与 `k` 和浓度单位一致。 |
 | `adjusters` | 对象（可选） | 显式调节剂定义，只能包含 `decrease` 和/或 `increase` 两侧。每侧只能有一款试剂；省略该字段或使用空对象表示不配置任何试剂。 |
 | `display_species` | 数组（可选） | 仅用于绘图的已声明水溶液物种名子集。必须是非空、无重复的字符串数组；按列出顺序绘制。省略时显示全部已声明水溶液物种。不能包含纯相。 |
-| `mark-initial` | 布尔值（可选） | 是否在图上额外绘制闭合零投料平衡坐标的竖直虚线。闭合平衡本身总会计算并作为结果点返回。省略时为 `false`。必须使用 JSON 布尔值。 |
+| `mark_initial` | 布尔值（可选） | 是否在图上额外绘制闭合零投料平衡坐标的竖直虚线。闭合平衡本身总会计算并作为结果点返回。省略时为 `false`。必须使用 JSON 布尔值。 |
 | `independent_variable` | 对象 | 自变量定义，只能包含 `species`、`label` 和 `grid`。`species` 是任意已声明水溶液物种；`label` 是可选的字符串，用作坐标轴名称；`grid` 是恰好三个浮点数 `[最小值, 最大值, 步长]`。 |
 
 `independent_variable.species` 指向的物种必须存在；任何已声明水溶液物种都可以作为自变量。`label` 未填写时按物种推导：`H⁺` 为 `pH`，`OH⁻` 为 `pOH`，其他物种为 `p` 加物种名。`label` 只影响坐标轴名称和错误信息，不改变计算含义。`grid` 的三个值必须有限，最小值不大于最大值，步长为正；超过 10,000 点的网格会在求解前被拒绝。
@@ -345,7 +345,7 @@ $$
 
 ## 结果、命令行与 Python API
 
-命令行成功时绘制 `display_species` 指定的水溶液物种浓度–自变量曲线；省略该字段时绘制全部已声明水溶液物种，包括 `H⁺`、`OH⁻`（若声明）和调节剂反离子。横轴名称取自 `independent_variable.label`，纯相及其剩余量不画入浓度图。结果始终包含闭合零投料点；没有配置调节剂时只有这一个点。`mark-initial` 为 `true` 时还会用竖直虚线标出闭合坐标；若结果只有一个坐标且与标记相同，则不重复绘制无意义的竖线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出，并在标准错误中给出不含 Python 回溯的信息；已确认的可达性截断不会报错。
+命令行成功时绘制 `display_species` 指定的水溶液物种浓度–自变量曲线；省略该字段时绘制全部已声明水溶液物种，包括 `H⁺`、`OH⁻`（若声明）和调节剂反离子。横轴名称取自 `independent_variable.label`，纯相及其剩余量不画入浓度图。结果始终包含闭合零投料点；没有配置调节剂时只有这一个点。`mark_initial` 为 `true` 时还会用竖直虚线标出闭合坐标；若结果只有一个坐标且与标记相同，则不重复绘制无意义的竖线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出，并在标准错误中给出不含 Python 回溯的信息；已确认的可达性截断不会报错。
 
 ```python
 from pHES.parser import EquilibriumInput
@@ -412,7 +412,7 @@ figure.savefig("speciation.png")
 
 `plot_speciation` 接受两种结果形式：带相态的结构化状态，以及 `{坐标值: {物种名: 浓度}}` 浓度映射；直接传入 `states` 时使用 `state.variable` 作为横轴名称并绘制 `state.concentrations`，绘制普通映射时默认横轴为 `Independent variable`，也可用关键字参数 `xlabel` 指定名称。关键字参数 `species` 可传入要显示的水溶液物种名序列；省略时绘制传入结果中的全部物种，若名称不在结果中则报错。
 
-`plot_speciation` 的关键字参数 `initial_state` 接受 `solve_initial()` 返回的 `EquilibriumState`，并在 `initial_state.value` 处画竖直虚线，标签形如 `Initial pH = 3.689 (no added acid/base)`。标记不会增加或修改结果字典中的点。若标记不在传入结果的坐标范围内、传入结果为空，或标记的自变量名称与结构化扫描结果不同，函数会抛出 `ValueError`。当传入结果只有一个坐标且它就是标记坐标时，函数不再重复画竖直线，因为该点本身已经作为结果点绘制。传入普通浓度映射并使用 `initial_state` 时，坐标轴名称仍按映射或 `xlabel` 的规则确定。
+`plot_speciation` 的关键字参数 `initial_state` 接受 `solve_initial()` 返回的 `EquilibriumState`，并在 `initial_state.value` 处画竖直虚线；这条虚线不加入图例，图例只列出水溶液物种曲线。标记不会增加或修改结果字典中的点。若标记不在传入结果的坐标范围内、传入结果为空，或标记的自变量名称与结构化扫描结果不同，函数会抛出 `ValueError`。当传入结果只有一个坐标且它就是标记坐标时，函数不再重复画竖直线，因为该点本身已经作为结果点绘制。传入普通浓度映射并使用 `initial_state` 时，坐标轴名称仍按映射或 `xlabel` 的规则确定。
 
 ### 输入电荷一致性校验
 
@@ -451,7 +451,7 @@ pHES/
   solver.py            结构秩检查、闭合初始平衡、显式剂量求解与 EquilibriumState/PhaseState
   visualizer.py        水溶液物种浓度绘图与初始坐标标记
   __main__.py          命令行入口
-examples/H2A.json5     含显式水相、HCl/NaOH 调节剂和 mark-initial 的二元酸示例
+examples/H2A.json5     含显式水相、HCl/NaOH 调节剂和 mark_initial 的二元酸示例
 examples/CaCO3.json5   有限碳酸钙的 pH 依赖溶解与显式调节剂示例
 examples/H2A_pOH.json5 以 pOH 为自变量并配置 NaOH/HCl 的二元酸示例
 examples/AgCl_NH3.json5 含多相和 NH₃ 配位的 pH 扫描示例
@@ -466,7 +466,7 @@ tests/                 回归测试
 poetry run python -m unittest discover -s tests -v
 ```
 
-测试覆盖输入字段校验、`components` 已删除的校验、自变量物种与标签、显示物种子集、`mark-initial` 的严格布尔解析与闭合初始平衡（含有限相和电中性）、调节剂字段严格校验与单位剂量电中性、从反应推断守恒关系、只开放足量相方向、闭合原点总是出现在结果中且可位于网格之外、两侧试剂互斥、单侧缺失与已确认可达性边界的静默截断、不可达单点异常、有限相完全溶解/饱和/边界与调节剂驱动的相切换、试剂反离子参与反应和沉淀、零初始量析出、数值零浓度极限、微小库存或大库存的数值尺度、多个相共享化学计量关系、显式水电离、结构约束、不可行状态以及结构化结果、试剂量和初始标记绘图。
+测试覆盖输入字段校验、`components` 已删除的校验、自变量物种与标签、显示物种子集、`mark_initial` 的严格布尔解析与闭合初始平衡（含有限相和电中性）、调节剂字段严格校验与单位剂量电中性、从反应推断守恒关系、只开放足量相方向、闭合原点总是出现在结果中且可位于网格之外、两侧试剂互斥、单侧缺失与已确认可达性边界的静默截断、不可达单点异常、有限相完全溶解/饱和/边界与调节剂驱动的相切换、试剂反离子参与反应和沉淀、零初始量析出、数值零浓度极限、微小库存或大库存的数值尺度、多个相共享化学计量关系、显式水电离、结构约束、不可行状态以及结构化结果、试剂量和初始标记绘图。
 
 测试应自包含：所需的输入数据放在测试套件内（共享的 JSON5 输入放在 `tests/fixtures.py`），不读取 `examples/` 下的文件；示例文件面向用户，可以独立修改。
 

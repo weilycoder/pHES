@@ -209,7 +209,7 @@ class EquilibriumInput:
             self.display_species = tuple(display)
 
         self.mark_initial = require_type(
-            data.pop("mark-initial", False), bool, "mark-initial"
+            data.pop("mark_initial", False), bool, "mark_initial"
         )
 
         if data:

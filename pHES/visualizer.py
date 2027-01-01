@@ -95,10 +95,7 @@ def plot_speciation(
                 color="0.35",
                 linestyle="--",
                 linewidth=1.2,
-                label=(
-                    f"Initial {initial_state.variable} = {initial_state.value:.4g} "
-                    "(no added acid/base)"
-                ),
+                label="_nolegend_",
             )
 
     ax.set_xlabel(inferred_label if xlabel is None else xlabel)

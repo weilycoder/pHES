@@ -32,7 +32,7 @@ def acid_input(
     mark: object | None = None,
     adjusters: str | None = None,
 ) -> str:
-    mark_field = "" if mark is None else f',"mark-initial":{mark}'
+    mark_field = "" if mark is None else f',"mark_initial":{mark}'
     adjuster_field = "" if adjusters is None else f',"adjusters":{adjusters}'
     return (
         '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1},'
@@ -227,17 +227,20 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
             markers = [
                 line
                 for line in lines
-                if cast(str, line.get_label()).startswith("Initial pH = ")
+                if line.get_linestyle() == "--"
+                and all(
+                    math.isclose(value, initial.value, rel_tol=0.0, abs_tol=1e-12)
+                    for value in cast(tuple[float, ...], line.get_xdata())
+                )
             ]
             self.assertEqual(len(markers), 1)
-            marker = markers[0]
-            self.assertTrue(
-                all(
-                    math.isclose(value, initial.value, rel_tol=0.0, abs_tol=1e-12)
-                    for value in cast(tuple[float, ...], marker.get_xdata())
-                )
+            legend = axes.get_legend()
+            self.assertIsNotNone(legend)
+            assert legend is not None
+            legend_labels = [text.get_text() for text in legend.get_texts()]
+            self.assertFalse(
+                any(label.startswith("Initial ") for label in legend_labels)
             )
-            self.assertIn("no added acid/base", cast(str, marker.get_label()))
             self.assertEqual(len(scan), result_count)
             self.assertIn(initial.value, scan)
         finally:

@@ -38,7 +38,7 @@
     },
   },
   // Also solve the closed system with no added acid or base and mark its pH.
-  "mark-initial": true,
+  mark_initial: true,
   independent_variable: {
     species: "H⁺",
     label: "pH",
