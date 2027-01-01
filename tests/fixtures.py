@@ -36,7 +36,7 @@ def solver_input(
         EquilibriumInput,
         SimpleNamespace(
             species=species,
-            reactions={} if reactions is None else reactions,
+            reactions=[] if reactions is None else reactions,
             phases={} if phases is None else phases,
             initial_amounts={} if initial_amounts is None else initial_amounts,
             independent_variable=variable,

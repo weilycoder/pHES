@@ -146,11 +146,11 @@ class _EquilibriumEngine:
                 species_index[self._fixed_species]
             ].copy()
 
-        reaction_items = list(reactions.items())
+        reaction_items = list(reactions)
         self._reaction_a = np.zeros((len(reaction_items), unknown_count), dtype=float)
         self._reaction_fixed = np.zeros(len(reaction_items), dtype=float)
         self._reaction_log_k = np.zeros(len(reaction_items), dtype=float)
-        for row, (_, reaction) in enumerate(reaction_items):
+        for row, reaction in enumerate(reaction_items):
             for name, coefficient in reaction.nu.items():
                 if name == self._fixed_species:
                     self._reaction_fixed[row] = coefficient
@@ -807,7 +807,7 @@ class _EquilibriumEngine:
             if math.isfinite(log_value):
                 log_constraints.setdefault(index, []).append(log_value)
 
-        for reaction in self.equilibrium.reactions.values():
+        for reaction in self.equilibrium.reactions:
             unknown_participants = [
                 name for name in reaction.nu if name in self._unknown_index
             ]

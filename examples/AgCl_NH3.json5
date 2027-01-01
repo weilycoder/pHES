@@ -10,19 +10,19 @@
     "Na⁺": { charge: 1 },
     "NO₃⁻": { charge: -1 },
   },
-  reactions: {
+  reactions: [
     // NH₄⁺ ⇌ NH₃ + H⁺，Ka = 5.6e-10
-    NH4_Ka: {
+    {
       k: 5.6e-10,
       nu: { "NH₄⁺": -1, "H⁺": 1, "NH₃": 1 },
     },
 
     // Ag⁺ + 2 NH₃ ⇌ Ag(NH₃)₂⁺，β₂ = 1.7e7
-    Ag_NH3_beta2: {
+    {
       k: 1.7e7,
       nu: { "Ag⁺": -1, "NH₃": -2, "Ag(NH₃)₂⁺": 1 },
     },
-  },
+  ],
   phases: {
     // AgCl(s) ⇌ Ag⁺ + Cl⁻，Ksp = 1.8e-10
     "AgCl(s)": {

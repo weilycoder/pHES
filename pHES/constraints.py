@@ -22,7 +22,7 @@ class EquilibriumConstraints:
 
 def validate_constraints(
     species: dict[str, Species],
-    reactions: dict[str, Reaction],
+    reactions: list[Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
 ) -> EquilibriumConstraints:
@@ -41,17 +41,17 @@ def validate_constraints(
             "Names cannot be both species and phases: " + ", ".join(sorted(collisions))
         )
 
-    for name, reaction in reactions.items():
+    for ordinal, reaction in enumerate(reactions, start=1):
         bad_phases = set(reaction.nu) & set(phases)
         if bad_phases:
             raise ValueError(
-                f"Reaction {name!r} involves pure phases: "
+                f"Reaction #{ordinal} involves pure phases: "
                 f"{', '.join(sorted(bad_phases))}; use their dissolution reactions"
             )
         missing = set(reaction.nu) - set(species)
         if missing:
             raise ValueError(
-                f"Reaction {name!r} references unknown species: "
+                f"Reaction #{ordinal} references unknown species: "
                 f"{', '.join(sorted(missing))}"
             )
 
@@ -112,7 +112,7 @@ def validate_constraints(
     stoichiometry = np.zeros(
         (len(reactions) + len(phases), total_count), dtype=float
     )
-    for row, reaction in enumerate(reactions.values()):
+    for row, reaction in enumerate(reactions):
         for name, coefficient in reaction.nu.items():
             stoichiometry[row, index[name]] = coefficient
     for offset, phase in enumerate(phases.values(), start=len(reactions)):
@@ -179,7 +179,7 @@ def validate_constraints(
 
 def validate_charge_balance(
     species: dict[str, Species],
-    reactions: dict[str, Reaction],
+    reactions: list[Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
     adjusters: dict[str, Adjuster] | None = None,
@@ -193,7 +193,7 @@ def validate_charge_balance(
     can run before reactions and phases have been fully validated.
     """
     declared_species = set(species)
-    for name, reaction in reactions.items():
+    for ordinal, reaction in enumerate(reactions, start=1):
         if not set(reaction.nu) <= declared_species:
             continue
         net_charge = sum(
@@ -202,7 +202,7 @@ def validate_charge_balance(
         )
         if net_charge:
             raise ValueError(
-                f"Reaction {name!r} is not charge-balanced: net charge {net_charge}"
+                f"Reaction #{ordinal} is not charge-balanced: net charge {net_charge}"
             )
 
     for name, phase in phases.items():
@@ -252,7 +252,7 @@ def validate_charge_balance(
 
 def validate_charge_balance_constraints(
     species: dict[str, Species],
-    reactions: dict[str, Reaction],
+    reactions: list[Reaction],
     phases: dict[str, Phase],
     initial_amounts: dict[str, float],
 ) -> EquilibriumConstraints:

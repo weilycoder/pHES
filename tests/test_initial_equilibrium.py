@@ -44,7 +44,7 @@ def acid_input(
     adjuster_field = "" if adjusters is None else f',"adjusters":{adjusters}'
     return (
         '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1},'
-        '"Cl⁻":{"charge":-1},"Na⁺":{"charge":1}},"reactions":{},'
+        '"Cl⁻":{"charge":-1},"Na⁺":{"charge":1}},"reactions":[],'
         '"phases":{"water":{"k":1e-14,'
         '"nu":{"water":-1,"H⁺":1,"OH⁻":1}}},'
         f'"initial_amounts":{{"H⁺":{float(amount)!r},"Cl⁻":{float(amount)!r},'
@@ -130,7 +130,7 @@ class InitialEquilibriumTests(unittest.TestCase):
     def test_pure_water_with_no_finite_solute_reaches_neutrality(self):
         equilibrium = parse_input(
             '{"species":{"H⁺":{"charge":1},"OH⁻":{"charge":-1}},'
-            '"reactions":{},'
+            '"reactions":[],'
             '"phases":{"water":{"k":1e-14,'
             '"nu":{"water":-1,"H⁺":1,"OH⁻":1}}},'
             '"initial_amounts":{"water":"inf"},'

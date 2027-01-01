@@ -42,7 +42,7 @@ class SolverInputTests(unittest.TestCase):
         equilibrium = solver_input(
             {"A": Species(0), "B": Species(0)},
             initial_amounts={"A": 0.1},
-            reactions={"K": Reaction(1.0, {"A": -1, "B": 1})},
+            reactions=[Reaction(1.0, {"A": -1, "B": 1})],
         )
         concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertAlmostEqual(concentrations["A"], 0.05, places=10)
@@ -52,7 +52,7 @@ class SolverInputTests(unittest.TestCase):
         equilibrium = solver_input(
             {"A": Species(0)},
             initial_amounts={"P": 0.1},
-            reactions={"K": Reaction(1.0, {"P": -1, "A": 1})},
+            reactions=[Reaction(1.0, {"P": -1, "A": 1})],
             phases={"P": Phase(1.0, {"P": -1, "A": 1})},
         )
         with self.assertRaisesRegex(ValueError, "involves pure phases: P"):
@@ -106,7 +106,7 @@ class SolverInputTests(unittest.TestCase):
                 "Cl-": Species(-1),
             },
             {"HA": 0.1, "water": float("inf")},
-            reactions={"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
+            reactions=[Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})],
             phases={
                 "water": Phase(
                     1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1}
@@ -140,7 +140,7 @@ class SolverInputTests(unittest.TestCase):
                 "A-": Species(-1),
             },
             initial_amounts={"HA": 0.1},
-            reactions={"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})},
+            reactions=[Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})],
         )
         state = EquilibriumSolver(equilibrium).solve_initial()
         self.assertLess(state.concentrations["OH⁻"], 1e-100)
@@ -173,7 +173,7 @@ class SolverInputTests(unittest.TestCase):
                 "unneutral input",
                 (
                     '{"species":{"H⁺":{"charge":1},"A⁻":{"charge":-1}},'
-                    '"reactions":{},"phases":{},'
+                    '"reactions":[],"phases":{},'
                     '"initial_amounts":{"H⁺":0.1,"A⁻":0.0},'
                     '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'
                 ),
@@ -183,7 +183,7 @@ class SolverInputTests(unittest.TestCase):
                 "infeasible model",
                 (
                     '{"species":{"A":{"charge":0}},'
-                    '"reactions":{},'
+                    '"reactions":[],'
                     '"phases":{"P":{"k":1.0,"nu":{"P":-1,"A":1}},'
                     '"Q":{"k":2.0,"nu":{"Q":-1,"A":1}}},'
                     '"initial_amounts":{"P":"inf","Q":"inf"},'

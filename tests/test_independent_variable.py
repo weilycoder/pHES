@@ -64,7 +64,7 @@ class IndependentVariableTests(unittest.TestCase):
             "A-": Species(-1),
             "Na⁺": Species(1),
         }
-        reactions = {"Ka": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})}
+        reactions = [Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})]
         model = solver_input(
             species,
             {"HA": 0.1},

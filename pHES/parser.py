@@ -48,11 +48,8 @@ class EquilibriumInput:
                 )
             self.species[name] = Species(**definition)
 
-        self.reactions: dict[str, Reaction] = {}
-        for name, value in require_type(
-            data.pop("reactions"), dict, "reactions"
-        ).items():
-            require_type(name, str, "reaction name")
+        self.reactions: list[Reaction] = []
+        for value in require_type(data.pop("reactions"), list, "reactions"):
             definition = require_type(value, dict, "reaction definition")
             unexpected = set(definition) - {"k", "nu"}
             if unexpected:
@@ -60,7 +57,7 @@ class EquilibriumInput:
                     "Unexpected keys in reaction definition: "
                     + ", ".join(sorted(unexpected))
                 )
-            self.reactions[name] = Reaction(**definition)
+            self.reactions.append(Reaction(**definition))
 
         self.phases: dict[str, Phase] = {}
         for name, value in require_type(

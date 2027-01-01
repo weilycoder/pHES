@@ -84,7 +84,7 @@ class VisualizerTests(unittest.TestCase):
     def test_cli_passes_the_configured_display_species_to_plot(self):
         text = (
             '{"species":{"A":{"charge":0},'
-            '"H⁺":{"charge":1}},"reactions":{},'
+            '"H⁺":{"charge":1}},"reactions":[],'
             '"phases":{},"initial_amounts":{"A":0.1},'
             '"display_species":["A"],'
             '"independent_variable":{"species":"H⁺","grid":[7.0,7.0,1.0]}}'

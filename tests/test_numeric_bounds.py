@@ -12,7 +12,7 @@ class NumericBoundsTests(unittest.TestCase):
         text = (
             '{"species":{"A":{"charge":0},'
             '"H⁺":{"charge":1}},'
-            '"reactions":{},"phases":{},"initial_amounts":{"A":1.0},'
+            '"reactions":[],"phases":{},"initial_amounts":{"A":1.0},'
             '"independent_variable":{"species":"H⁺","grid":[0.0,14.0,1.0]}}'
         ).replace(*replacement)
         return parse_input(text)
@@ -30,7 +30,7 @@ class NumericBoundsTests(unittest.TestCase):
             ('"initial_amounts":{"A":1.0}', '"initial_amounts":{"A":Infinity}'),
             ('"grid":[0.0,14.0,1.0]', '"grid":[0.0,14.0,NaN]'),
             ('"grid":[0.0,14.0,1.0]', '"grid":[0.0,Infinity,1.0]'),
-            ('"reactions":{}', '"reactions":{"K":{"k":NaN,"nu":{"A":1}}}'),
+            ('"reactions":[]', '"reactions":[{"k":NaN,"nu":{"A":1}}]'),
         ]
         for old, new in cases:
             with self.subTest(value=new), self.assertRaisesRegex(ValueError, "finite"):
@@ -42,7 +42,7 @@ class NumericBoundsTests(unittest.TestCase):
                 equilibrium = solver_input(
                     {"A": Species(0), "B": Species(0)},
                     {"A": total},
-                    reactions={"K": Reaction(1.0, {"A": -1, "B": 1})},
+                    reactions=[Reaction(1.0, {"A": -1, "B": 1})],
                 )
                 concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
                 self.assertTrue(
@@ -60,7 +60,7 @@ class NumericBoundsTests(unittest.TestCase):
         equilibrium = solver_input(
             {"A": Species(0), "B": Species(0)},
             {"A": 1e50},
-            reactions={"K": Reaction(1e-100, {"A": -1, "B": 1})},
+            reactions=[Reaction(1e-100, {"A": -1, "B": 1})],
         )
         concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertTrue(

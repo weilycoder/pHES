@@ -39,10 +39,10 @@ poetry run python -m pHES --help
     "Cl⁻": { "charge": -1 },
     "Na⁺": { "charge": 1 },
   },
-  "reactions": {
-    "Ka1": { "k": 4.2e-7, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
-    "Ka2": { "k": 5.6e-11, "nu": { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
-  },
+  "reactions": [
+    { "k": 4.2e-7, "nu": { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
+    { "k": 5.6e-11, "nu": { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
+  ],
   "phases": {
     "water": {
       "k": 1.0e-14,
@@ -80,7 +80,7 @@ poetry run python -m pHES --help
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `species` | 对象 | 水溶液物种；每个值只含整数 `charge`。 |
-| `reactions` | 对象 | 均相反应；值为 `{k, nu}`，`k` 为正浮点数，`nu` 为整数化学计量数（生成物为正、反应物为负）。不能引用纯相。 |
+| `reactions` | 数组 | 匿名均相反应列表；每个元素只含 `{k, nu}`，`k` 为正浮点数，`nu` 为整数化学计量数（生成物为正、反应物为负）。不能引用纯相。 |
 | `phases` | 对象 | 纯相；值为 `{k, nu}`，`nu` 是该相的溶解反应。 |
 | `initial_amounts` | 对象 | 每升溶液的初始物质的量；键为已声明物种或相名，值为有限非负浮点数，或仅用于纯相的 `"inf"`。 |
 | `adjusters` | 对象（可选） | 显式调节剂，只能含 `decrease`、`increase` 两侧；省略或 `{}` 表示不配置。 |
@@ -89,6 +89,8 @@ poetry run python -m pHES --help
 | `independent_variable` | 对象 | 自变量；只含 `species`、`grid`，可选 `label`。 |
 
 `species` 与 `phases` 共享命名空间，名称不能冲突。物种名、相名与 `initial_amounts` 的键必须完全匹配；每个纯相都必须在 `initial_amounts` 中出现，`0.0` 表示初始没有该相。
+
+`reactions` 是按数组顺序处理的无名称列表，不接受旧的对象写法或元素内的 `name` 字段；数组顺序也用于守恒矩阵的行顺序。反应相关的输入错误按一基序号定位，例如 `Reaction #1` 表示数组中的第一条反应。
 
 所有标量按 JSON 实际类型严格检查：整数字段必须是 `int`，浮点字段必须是 `float`（例如 `0.1` 而非 `1`），布尔值不能当数字；`k`、初始量和 `grid` 必须有限。
 

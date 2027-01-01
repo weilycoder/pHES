@@ -10,10 +10,10 @@
     "Cl⁻": { charge: -1 },
     "Na⁺": { charge: 1 },
   },
-  reactions: {
-    Ka1: { k: 4.3e-7, nu: { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
-    Ka2: { k: 4.7e-11, nu: { "HCO₃⁻": -1, "H⁺": 1, "CO₃²⁻": 1 } },
-  },
+  reactions: [
+    { k: 4.3e-7, nu: { "H₂CO₃": -1, "H⁺": 1, "HCO₃⁻": 1 } },
+    { k: 4.7e-11, nu: { "HCO₃⁻": -1, "H⁺": 1, "CO₃²⁻": 1 } },
+  ],
   phases: {
     // Calcite solubility product. At low pH the solid dissolves completely;
     // at higher pH part of the finite initial solid remains.

@@ -18,7 +18,7 @@ def neutral_model():
             "A⁻": Species(-1),
             "Na⁺": Species(1),
         },
-        "reactions": {"dissociation": Reaction(1e-5, {"HA": -1, "H⁺": 1, "A⁻": 1})},
+        "reactions": [Reaction(1e-5, {"HA": -1, "H⁺": 1, "A⁻": 1})],
         "phases": {"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
         "initial_amounts": {
             "water": math.inf,
@@ -43,10 +43,10 @@ class ChargeBalanceInputTests(unittest.TestCase):
 
     def test_homogeneous_reaction_must_conserve_charge(self):
         model = neutral_model()
-        model["reactions"]["leak"] = Reaction(1.0, {"A⁻": -1, "HA": 1})
+        model["reactions"].append(Reaction(1.0, {"A⁻": -1, "HA": 1}))
 
         with self.assertRaisesRegex(
-            ValueError, "Reaction 'leak' is not charge-balanced: net charge 1"
+            ValueError, "Reaction #2 is not charge-balanced: net charge 1"
         ):
             validate_charge_balance_constraints(**model)
 
@@ -94,11 +94,11 @@ class ChargeBalanceInputTests(unittest.TestCase):
         }
         initial_amounts = {"Na⁺": 0.1, "K⁺": 0.2, "A⁻": 0.3}
 
-        validate_charge_balance_constraints(species, {}, {}, initial_amounts)
+        validate_charge_balance_constraints(species, [], {}, initial_amounts)
 
     def test_ordinary_constraints_keep_every_aqueous_species_open_to_material(self):
         species = {"H⁺": Species(1), "A": Species(0)}
-        reactions = {"leak": Reaction(1.0, {"A": -1, "H⁺": 1})}
+        reactions = [Reaction(1.0, {"A": -1, "H⁺": 1})]
         initial_amounts = {"H⁺": 0.1, "A": 0.0}
 
         constraints = validate_constraints(

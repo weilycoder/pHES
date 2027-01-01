@@ -8,12 +8,12 @@
     "Cl⁻": { charge: -1 },
     "Na⁺": { charge: 1 },
   },
-  reactions: {
+  reactions: [
     // H₂A ⇌ H⁺ + HA⁻
-    Ka1: { k: 4.2e-7, nu: { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
+    { k: 4.2e-7, nu: { "H₂A": -1, "H⁺": 1, "HA⁻": 1 } },
     // HA⁻ ⇌ H⁺ + A²⁻
-    Ka2: { k: 5.6e-11, nu: { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
-  },
+    { k: 5.6e-11, nu: { "HA⁻": -1, "H⁺": 1, "A²⁻": 1 } },
+  ],
   phases: {
     // Water is an always-present excess phase. Its reaction constant replaces Kw.
     water: {
