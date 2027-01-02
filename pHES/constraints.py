@@ -61,7 +61,9 @@ def validate_constraints(
         if name not in initial_amounts:
             raise ValueError(f"Missing initial amount for phase {name!r}")
         amount = initial_amounts[name]
-        if type(amount) is not float or (not math.isfinite(amount) and amount != math.inf):
+        if type(amount) is not float or (
+            not math.isfinite(amount) and amount != math.inf
+        ):
             raise ValueError(f"Invalid initial amount for phase {name!r}")
         if amount < 0:
             raise ValueError(f"Initial amount for phase {name!r} must be non-negative")
@@ -94,10 +96,11 @@ def validate_constraints(
 
     for name, amount in initial_amounts.items():
         if name not in species and name not in phases:
-            raise ValueError(f"Initial amount refers to unknown species or phase: {name!r}")
-        if (
-            name in species
-            and (type(amount) is not float or not math.isfinite(amount) or amount < 0)
+            raise ValueError(
+                f"Initial amount refers to unknown species or phase: {name!r}"
+            )
+        if name in species and (
+            type(amount) is not float or not math.isfinite(amount) or amount < 0
         ):
             raise ValueError(
                 "A dissolved initial amount must be a finite non-negative float"
@@ -109,9 +112,7 @@ def validate_constraints(
     index = {name: i for i, name in enumerate(names)}
     total_count = len(names)
 
-    stoichiometry = np.zeros(
-        (len(reactions) + len(phases), total_count), dtype=float
-    )
+    stoichiometry = np.zeros((len(reactions) + len(phases), total_count), dtype=float)
     for row, reaction in enumerate(reactions):
         for name, coefficient in reaction.nu.items():
             stoichiometry[row, index[name]] = coefficient
@@ -126,18 +127,13 @@ def validate_constraints(
             stoichiometry, full_matrices=True
         )
         tolerance = (
-            float(np.max(singular_values)) * 1e-12
-            if singular_values.size
-            else 0.0
+            float(np.max(singular_values)) * 1e-12 if singular_values.size else 0.0
         )
         rank = int(np.sum(singular_values > tolerance))
         formula = right_vectors[rank:, :].T
 
     conservation_count = formula.shape[1]
-    open_rows = [
-        formula[index[name]]
-        for name in excess_phases
-    ]
+    open_rows = [formula[index[name]] for name in excess_phases]
     if conservation_count == 0:
         projection = np.empty((0, 0), dtype=float)
     elif not open_rows:
@@ -148,9 +144,7 @@ def validate_constraints(
             open_directions.T, full_matrices=True
         )
         tolerance = (
-            float(np.max(singular_values)) * 1e-12
-            if singular_values.size
-            else 0.0
+            float(np.max(singular_values)) * 1e-12 if singular_values.size else 0.0
         )
         rank = int(np.sum(singular_values > tolerance))
         projection = right_vectors[rank:, :].T

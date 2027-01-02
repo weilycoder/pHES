@@ -51,7 +51,9 @@ class Reaction:
         )
         self.nu = _stoichiometry(nu)
         if not self.nu:
-            raise ValueError("A reaction must have a nonzero stoichiometric coefficient")
+            raise ValueError(
+                "A reaction must have a nonzero stoichiometric coefficient"
+            )
 
 
 class Phase:
@@ -83,9 +85,7 @@ class Adjuster:
         self.additions: dict[str, int] = {}
         for species_name, coefficient in raw.items():
             require_type(species_name, str, "adjuster addition species")
-            value = require_type(
-                coefficient, int, "adjuster addition coefficient"
-            )
+            value = require_type(coefficient, int, "adjuster addition coefficient")
             if value <= 0:
                 raise ValueError(
                     "Adjuster addition coefficients must be positive integers"

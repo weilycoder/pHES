@@ -58,9 +58,7 @@ class ExplicitAdjusterTests(unittest.TestCase):
                 "Cl⁻": Species(-1),
             },
             {"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
-            phases={
-                "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})
-            },
+            phases={"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
             variable=IndependentVariable("H⁺", "pH", (0.0, 14.0, 1.0)),
             adjusters={
                 "increase": Adjuster("HCl", {"H⁺": 1, "Cl⁻": 1}),
@@ -82,9 +80,7 @@ class ExplicitAdjusterTests(unittest.TestCase):
                 "Na⁺": Species(1),
             },
             {"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
-            phases={
-                "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})
-            },
+            phases={"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
             variable=IndependentVariable("H⁺", "pH", (0.0, 2.0, 0.5)),
             adjusters={
                 "decrease": Adjuster("NaOH", {"Na⁺": 1, "OH⁻": 1}),
@@ -130,12 +126,8 @@ class ExplicitAdjusterTests(unittest.TestCase):
                 "water": float("inf"),
             },
             phases={
-                "AgCl(s)": Phase(
-                    1e-10, {"AgCl(s)": -1, "Ag⁺": 1, "Cl⁻": 1}
-                ),
-                "water": Phase(
-                    1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1}
-                ),
+                "AgCl(s)": Phase(1e-10, {"AgCl(s)": -1, "Ag⁺": 1, "Cl⁻": 1}),
+                "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1}),
             },
             variable=IndependentVariable("H⁺", "pH", (0.0, 7.0, 0.5)),
             adjusters={
@@ -173,9 +165,7 @@ class ExplicitAdjusterTests(unittest.TestCase):
                 "Na⁺": Species(1),
             },
             {"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
-            phases={
-                "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})
-            },
+            phases={"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
             variable=IndependentVariable("H⁺", "pH", (0.0, 14.0, 1.0)),
             adjusters={
                 "decrease": Adjuster("HCl", {"H⁺": 1, "Cl⁻": 1}),

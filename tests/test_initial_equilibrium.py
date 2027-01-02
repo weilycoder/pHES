@@ -79,9 +79,14 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertIs(scan[initial.value], initial)
         self.assertIsNone(initial.adjuster)
         self.assertEqual(initial.dose, 0.0)
-        self.assertLess(initial.value, min(
-            value for value in scan if value > initial.value
-        ) if any(value > initial.value for value in scan) else math.inf)
+        self.assertLess(
+            initial.value,
+            (
+                min(value for value in scan if value > initial.value)
+                if any(value > initial.value for value in scan)
+                else math.inf
+            ),
+        )
         self.assertAlmostEqual(initial.concentrations["H⁺"], 0.1, places=10)
         self.assertAlmostEqual(initial.concentrations["Cl⁻"], 0.1, places=10)
         self.assertLess(abs(net_charge(equilibrium.species, initial)), 1e-12)
@@ -100,9 +105,7 @@ class InitialEquilibriumTests(unittest.TestCase):
         self.assertEqual(scan[initial.value].dose, 0.0)
 
     def test_missing_side_is_silently_truncated(self):
-        only_decrease = (
-            '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}}}'
-        )
+        only_decrease = '{"decrease":{"name":"HCl","additions":{"H⁺":1,"Cl⁻":1}}}'
         solver = EquilibriumSolver(
             parse_input(
                 acid_input(
@@ -269,9 +272,7 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
         solver = EquilibriumSolver(equilibrium)
         results = solver.solve()
         initial = EquilibriumSolver(
-            parse_input(
-                acid_input(variable="OH⁻", label="pOH", grid=(0.0, 14.0, 0.5))
-            )
+            parse_input(acid_input(variable="OH⁻", label="pOH", grid=(0.0, 14.0, 0.5)))
         ).solve_initial()
 
         with self.assertRaisesRegex(ValueError, "does not match"):

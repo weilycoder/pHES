@@ -52,9 +52,7 @@ class ChargeBalanceInputTests(unittest.TestCase):
 
     def test_dissolution_reaction_must_conserve_charge(self):
         model = neutral_model()
-        model["phases"]["charged solid"] = Phase(
-            1.0, {"charged solid": -1, "Na⁺": 1}
-        )
+        model["phases"]["charged solid"] = Phase(1.0, {"charged solid": -1, "Na⁺": 1})
         model["initial_amounts"]["charged solid"] = 0.0
 
         with self.assertRaisesRegex(
@@ -101,9 +99,7 @@ class ChargeBalanceInputTests(unittest.TestCase):
         reactions = [Reaction(1.0, {"A": -1, "H⁺": 1})]
         initial_amounts = {"H⁺": 0.1, "A": 0.0}
 
-        constraints = validate_constraints(
-            species, reactions, {}, initial_amounts
-        )
+        constraints = validate_constraints(species, reactions, {}, initial_amounts)
 
         self.assertEqual(constraints.unknown_species, ("H⁺", "A"))
 

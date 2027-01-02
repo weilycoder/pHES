@@ -74,9 +74,7 @@ class SolverInputTests(unittest.TestCase):
         self.assertEqual(phase.status, "present")
         self.assertAlmostEqual(state.concentrations["Ag+"], 1e-5, places=12)
         self.assertAlmostEqual(state.concentrations["Cl-"], 1e-5, places=12)
-        self.assertTrue(
-            math.isclose(finite_amount(phase), 0.1 - 1e-5, rel_tol=1e-12)
-        )
+        self.assertTrue(math.isclose(finite_amount(phase), 0.1 - 1e-5, rel_tol=1e-12))
 
     def test_phase_needs_minus_one_dissolution_coefficient(self):
         equilibrium = solver_input(
@@ -107,11 +105,7 @@ class SolverInputTests(unittest.TestCase):
             },
             {"HA": 0.1, "water": float("inf")},
             reactions=[Reaction(1e-5, {"HA": -1, "H⁺": 1, "A-": 1})],
-            phases={
-                "water": Phase(
-                    1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1}
-                )
-            },
+            phases={"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
             adjusters={
                 "decrease": Adjuster("HCl", {"H⁺": 1, "Cl-": 1}),
             },
@@ -161,7 +155,9 @@ class SolverInputTests(unittest.TestCase):
             },
             initial_amounts={"P": float("inf"), "Q": float("inf")},
         )
-        with self.assertRaisesRegex(RuntimeError, "No feasible constrained equilibrium"):
+        with self.assertRaisesRegex(
+            RuntimeError, "No feasible constrained equilibrium"
+        ):
             EquilibriumSolver(equilibrium).solve_initial()
 
     def test_cli_reports_errors_without_traceback(self):

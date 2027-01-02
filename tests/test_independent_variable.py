@@ -22,9 +22,7 @@ class IndependentVariableTests(unittest.TestCase):
         self.assertEqual(state.value, 0.5)
         self.assertAlmostEqual(state.concentrations["A"], 10.0**-0.5, places=14)
         self.assertEqual(state.adjuster, "A-add")
-        self.assertTrue(
-            math.isclose(state.dose, 10.0**-0.5 - 0.1, rel_tol=1e-10)
-        )
+        self.assertTrue(math.isclose(state.dose, 10.0**-0.5 - 0.1, rel_tol=1e-10))
 
     def test_poh_adjusts_hydroxide_and_solves_hydrogen_from_water(self):
         species = {
@@ -51,9 +49,7 @@ class IndependentVariableTests(unittest.TestCase):
         self.assertEqual(state.variable, "pOH")
         self.assertEqual(state.value, 3.0)
         self.assertAlmostEqual(state.concentrations["OH⁻"], 1e-3, places=15)
-        self.assertTrue(
-            math.isclose(state.concentrations["H⁺"], 1e-11, rel_tol=1e-12)
-        )
+        self.assertTrue(math.isclose(state.concentrations["H⁺"], 1e-11, rel_tol=1e-12))
         self.assertEqual(state.adjuster, "NaOH")
 
     def test_poh_without_water_uses_inferred_conservation(self):
@@ -84,7 +80,8 @@ class IndependentVariableTests(unittest.TestCase):
         )
         self.assertTrue(
             math.isclose(
-                state.concentrations["H⁺"] * state.concentrations["A-"]
+                state.concentrations["H⁺"]
+                * state.concentrations["A-"]
                 / state.concentrations["HA"],
                 1e-5,
                 rel_tol=1e-8,
@@ -106,9 +103,7 @@ class IndependentVariableTests(unittest.TestCase):
         model = solver_input(
             {"H⁺": Species(1), "OH⁻": Species(-1), "Cl⁻": Species(-1)},
             {"H⁺": 0.1, "Cl⁻": 0.1, "water": float("inf")},
-            phases={
-                "water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})
-            },
+            phases={"water": Phase(1e-14, {"water": -1, "H⁺": 1, "OH⁻": 1})},
             variable=IndependentVariable("H⁺", "pH", (0.0, 14.0, 1.0)),
             adjusters={
                 "increase": Adjuster("HCl", {"H⁺": 1, "Cl⁻": 1}),

@@ -44,7 +44,9 @@ class NumericBoundsTests(unittest.TestCase):
                     {"A": total},
                     reactions=[Reaction(1.0, {"A": -1, "B": 1})],
                 )
-                concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
+                concentrations = (
+                    EquilibriumSolver(equilibrium).solve_initial().concentrations
+                )
                 self.assertTrue(
                     math.isclose(
                         concentrations["A"] + concentrations["B"],
@@ -64,9 +66,7 @@ class NumericBoundsTests(unittest.TestCase):
         )
         concentrations = EquilibriumSolver(equilibrium).solve_initial().concentrations
         self.assertTrue(
-            math.isclose(
-                concentrations["A"] + concentrations["B"], 1e50, rel_tol=1e-12
-            )
+            math.isclose(concentrations["A"] + concentrations["B"], 1e50, rel_tol=1e-12)
         )
         self.assertTrue(
             math.isclose(

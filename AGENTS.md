@@ -36,6 +36,8 @@ poetry run python -m tests.example_outputs                    # regenerate examp
 
 `tests.test_*` imports work when the repository root is on `sys.path`; after changing a test module, also run it through discovery. Run the relevant tests after changing behavior. For API or plotting changes, exercise the sample or a small temporary input with the Matplotlib `Agg` backend so no display is needed. Do not claim a check passed unless it was actually run.
 
+- AI assistants must not proactively run formatting tools. At the end of a conversation in which formatting is relevant, remind the user to run `poetry run python -m black pHES tests`.
+
 ## Architecture
 
 | File | Responsibility |

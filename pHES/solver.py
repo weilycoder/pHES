@@ -561,9 +561,11 @@ class _EquilibriumEngine:
             value = -x[self._unknown_index[variable_species]] / math.log(10.0)
         assert value is not None
         concentrations = {
-            name: self._fixed_concentration(self._fixed_log_concentration(value))
-            if name == self._fixed_species
-            else math.exp(x[self._unknown_index[name]])
+            name: (
+                self._fixed_concentration(self._fixed_log_concentration(value))
+                if name == self._fixed_species
+                else math.exp(x[self._unknown_index[name]])
+            )
             for name in species
         }
 
