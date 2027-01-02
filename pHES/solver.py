@@ -3,6 +3,7 @@
 import itertools
 import math
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -64,21 +65,13 @@ class EquilibriumState:
     def adjuster_name(self) -> str | None:
         return self.adjuster
 
-    @property
-    def reagent(self) -> str | None:
-        return self.adjuster
-
-    @property
-    def reagent_name(self) -> str | None:
-        return self.adjuster
+    reagent = reagent_name = adjuster_name
 
     @property
     def adjuster_amount(self) -> float:
         return self.dose
 
-    @property
-    def reagent_amount(self) -> float:
-        return self.dose
+    reagent_amount = adjuster_amount
 
 
 class _EquilibriumEngine:
@@ -112,14 +105,12 @@ class _EquilibriumEngine:
         self._inventory_scale = self._constraints.inventory_scale
         self._build_arrays(reagent)
 
-        finite_count = len(self._possible)
-        if finite_count <= EXHAUSTIVE_ACTIVE_SET_LIMIT:
-            self._sufficient_sets: set[frozenset[str]] | None = set()
-            for size in range(finite_count + 1):
-                for names in itertools.combinations(self._possible, size):
-                    active = frozenset(names)
-                    if self._is_structurally_sufficient(active):
-                        self._sufficient_sets.add(active)
+        if len(self._possible) <= EXHAUSTIVE_ACTIVE_SET_LIMIT:
+            self._sufficient_sets = {
+                active
+                for active in self._active_sets()
+                if self._is_structurally_sufficient(active)
+            }
             if not self._sufficient_sets:
                 raise ValueError(
                     "Insufficient independent equilibrium constraints for every possible "
@@ -127,6 +118,11 @@ class _EquilibriumEngine:
                 )
         else:
             self._sufficient_sets = None
+
+    def _active_sets(self) -> Iterator[frozenset[str]]:
+        for size in range(len(self._possible) + 1):
+            for names in itertools.combinations(self._possible, size):
+                yield frozenset(names)
 
     def _build_arrays(self, reagent: dict[str, int] | None) -> None:
         species = self.equilibrium.species
@@ -146,11 +142,10 @@ class _EquilibriumEngine:
                 species_index[self._fixed_species]
             ].copy()
 
-        reaction_items = list(reactions)
-        self._reaction_a = np.zeros((len(reaction_items), unknown_count), dtype=float)
-        self._reaction_fixed = np.zeros(len(reaction_items), dtype=float)
-        self._reaction_log_k = np.zeros(len(reaction_items), dtype=float)
-        for row, reaction in enumerate(reaction_items):
+        self._reaction_a = np.zeros((len(reactions), unknown_count))
+        self._reaction_fixed = np.zeros(len(reactions))
+        self._reaction_log_k = np.zeros(len(reactions))
+        for row, reaction in enumerate(reactions):
             for name, coefficient in reaction.nu.items():
                 if name == self._fixed_species:
                     self._reaction_fixed[row] = coefficient
@@ -181,29 +176,23 @@ class _EquilibriumEngine:
         self._reagent_formula = np.zeros(balance_rows, dtype=float)
         self._reagent_abs = np.zeros(balance_rows, dtype=float)
         self._reagent_additions: dict[str, int] = dict(reagent or {})
-        if reagent is not None:
-            for name, coefficient in reagent.items():
-                row = self._constraints.species_formula[species_index[name]]
-                self._reagent_formula += row * coefficient
-                self._reagent_abs += np.abs(row) * coefficient
+        for name, coefficient in self._reagent_additions.items():
+            row = self._constraints.species_formula[species_index[name]]
+            self._reagent_formula += row * coefficient
+            self._reagent_abs += np.abs(row) * coefficient
 
     def _structural_matrix(self, active: frozenset[str]) -> np.ndarray:
         """Jacobian pattern with respect to log concentrations, amounts, and dose."""
         unknown_count = len(self.unknowns)
         active_names = [name for name in self._possible if name in active]
         phase_count = len(active_names)
-        dose_count = 1 if self._uses_dose else 0
-        columns = unknown_count + phase_count + dose_count
+        columns = unknown_count + phase_count + int(self._uses_dose)
         saturated = [*self._always_saturated, *active_names]
 
-        top = np.zeros(
-            (
-                len(self.equilibrium.reactions) + len(saturated),
-                columns,
-            )
-        )
-        top[: len(self.equilibrium.reactions), :unknown_count] = self._reaction_a
-        for offset, name in enumerate(saturated, start=len(self.equilibrium.reactions)):
+        reaction_count = len(self.equilibrium.reactions)
+        top = np.zeros((reaction_count + len(saturated), columns))
+        top[:reaction_count, :unknown_count] = self._reaction_a
+        for offset, name in enumerate(saturated, start=reaction_count):
             top[offset, :unknown_count] = self._phase_a[name]
 
         balance_rows = self._inventory.shape[0]
@@ -245,87 +234,67 @@ class _EquilibriumEngine:
             return ZERO_MATERIAL_GUESS
         return -20.0
 
-    def _default_guess(
-        self, active: frozenset[str], reference_state: EquilibriumState | None
+    def _guess(
+        self,
+        active_names: tuple[str, ...],
+        formula: np.ndarray,
+        reference: EquilibriumState | None,
+        value: float | None,
     ) -> np.ndarray:
-        values: list[float] = []
-        for index, name in enumerate(self.unknowns):
-            initial_amount = self.equilibrium.initial_amounts.get(name, 0.0)
-            value = self._initial_log_guess(
-                self._species_formula[index], initial_amount
+        def initial_log(
+            name: str, row: np.ndarray, amount: float | None, kind: str
+        ) -> float:
+            if amount is not None and 0 < amount < math.inf:
+                log_amount = math.log(amount)
+                if MIN_LOG_CONCENTRATION < log_amount < MAX_LOG_CONCENTRATION:
+                    return log_amount
+            guess = self._initial_log_guess(
+                row, self.equilibrium.initial_amounts.get(name, 0.0)
             )
-            if reference_state is not None:
-                concentration = reference_state.concentrations.get(name)
-                if concentration is not None and 0 < concentration < math.inf:
-                    reference_value = math.log(concentration)
-                    if (
-                        MIN_LOG_CONCENTRATION
-                        < reference_value
-                        < MAX_LOG_CONCENTRATION
-                    ):
-                        value = reference_value
-            if not MIN_LOG_CONCENTRATION < value < MAX_LOG_CONCENTRATION:
-                raise ValueError(
-                    f"Initial concentration for {name!r} is outside solver range"
-                )
-            values.append(value)
-        for index, name in enumerate(self._possible):
-            if name not in active:
-                continue
-            initial_amount = self.equilibrium.initial_amounts.get(name, 0.0)
-            value = self._initial_log_guess(
-                self._phase_formula[index], initial_amount
-            )
-            if reference_state is not None:
-                phase = reference_state.phases.get(name)
-                if phase is not None and phase.amount is not None and 0 < phase.amount < math.inf:
-                    reference_value = math.log(phase.amount)
-                    if (
-                        MIN_LOG_CONCENTRATION
-                        < reference_value
-                        < MAX_LOG_CONCENTRATION
-                    ):
-                        value = reference_value
-            if not MIN_LOG_CONCENTRATION < value < MAX_LOG_CONCENTRATION:
-                raise ValueError(
-                    f"Initial amount for phase {name!r} is outside solver range"
-                )
-            values.append(value)
+            if not MIN_LOG_CONCENTRATION < guess < MAX_LOG_CONCENTRATION:
+                raise ValueError(f"Initial {kind} {name!r} is outside solver range")
+            return guess
+
+        concentrations = reference.concentrations if reference else {}
+        values = [
+            initial_log(name, row, concentrations.get(name), "concentration for")
+            for name, row in zip(self.unknowns, self._species_formula)
+        ]
+        unseeded: list[int] = []
+        for name, row in zip(active_names, formula):
+            phase = reference.phases.get(name) if reference else None
+            amount = phase.amount if phase else None
+            guess = initial_log(name, row, amount, "amount for phase")
+            if (amount is None or amount <= 0) and guess < -100.0:
+                unseeded.append(len(values))
+            values.append(guess)
+
+        if self._uses_dose:
+            dose_log = self._default_dose_log(value, formula, np.array(values))
+            for name, coefficient in self._reagent_additions.items():
+                index = self._unknown_index.get(name)
+                if index is not None:
+                    values[index] = max(values[index], dose_log + math.log(coefficient))
+            for index in unseeded:
+                values[index] = dose_log
+            values.append(dose_log)
         return np.array(values, dtype=float)
 
     def _default_dose_log(
-        self,
-        value: float | None,
-        active: frozenset[str],
-        species_logs: np.ndarray,
-        phase_logs: np.ndarray,
-        dose_sign: int,
+        self, value: float | None, formula: np.ndarray, logs: np.ndarray
     ) -> float:
-        if not self._uses_dose:
-            raise AssertionError("A dose guess requires a reagent")
         if value is None:
             raise ValueError("A dose solve requires an independent variable value")
-        log_fixed = self._fixed_log_concentration(value)
-        try:
-            fixed_concentration = math.exp(log_fixed)
-        except OverflowError:
-            fixed_concentration = math.inf
-        concentrations = np.exp(species_logs)
-        amounts = np.exp(phase_logs) if phase_logs.size else np.zeros(0, dtype=float)
-        active_names = [name for name in self._possible if name in active]
-        phase_formula = (
-            self._phase_formula[
-                [self._possible.index(name) for name in active_names]
-            ]
-            if active_names
-            else np.zeros((0, self._inventory.shape[0]))
+        fixed_concentration = self._fixed_concentration(
+            self._fixed_log_concentration(value)
         )
+        concentrations = np.exp(logs[: len(self.unknowns)])
         material = (
             self._species_formula.T @ concentrations
             + self._fixed_formula * fixed_concentration
         )
-        if active_names:
-            material = material + phase_formula.T @ amounts
+        if len(formula):
+            material += formula.T @ np.exp(logs[len(self.unknowns) :])
         difference = material - self._inventory
         denominator = float(self._reagent_formula @ self._reagent_formula)
         magnitude = 1e-6
@@ -333,8 +302,6 @@ class _EquilibriumEngine:
             estimate = float(self._reagent_formula @ difference) / denominator
             if math.isfinite(estimate) and estimate != 0:
                 magnitude = abs(estimate)
-        if not math.isfinite(magnitude) or magnitude <= 0:
-            magnitude = 1e-6
         magnitude = min(
             max(magnitude, math.exp(MIN_LOG_CONCENTRATION)),
             math.exp(MAX_LOG_CONCENTRATION),
@@ -345,107 +312,37 @@ class _EquilibriumEngine:
         if self._fixed_species is None:
             return 0.0
         if value is None:
-            raise ValueError("A fixed-species solve requires an independent variable value")
+            raise ValueError(
+                "A fixed-species solve requires an independent variable value"
+            )
         return -value * math.log(10.0)
 
-    def _guess(
-        self,
-        active: frozenset[str],
-        warm: dict[str, float] | None,
-        reference_state: EquilibriumState | None,
-        value: float | None,
-        dose_sign: int,
-    ) -> np.ndarray:
-        base = self._default_guess(active, reference_state)
-        species_logs = base[: len(self.unknowns)]
-        phase_logs = base[len(self.unknowns) :]
-        values = [float(item) for item in base]
-        dose_log: float | None = None
-        if self._uses_dose:
-            dose_log = self._default_dose_log(
-                value, active, species_logs, phase_logs, dose_sign
-            )
-            values.append(dose_log)
-            if dose_log is not None:
-                for name, coefficient in self._reagent_additions.items():
-                    index = self._unknown_index.get(name)
-                    if index is None:
-                        continue
-                    added_log = dose_log + math.log(coefficient)
-                    values[index] = max(values[index], added_log)
-                phase_offset = len(self.unknowns)
-                for j, name in enumerate(
-                    name for name in self._possible if name in active
-                ):
-                    reference_phase = (
-                        reference_state.phases.get(name)
-                        if reference_state is not None
-                        else None
-                    )
-                    if (
-                        reference_phase is not None
-                        and reference_phase.amount is not None
-                        and reference_phase.amount > 0
-                    ):
-                        continue
-                    if values[phase_offset + j] < -100.0:
-                        values[phase_offset + j] = dose_log
-        if warm is not None:
-            for i, name in enumerate(self.unknowns):
-                if name in warm:
-                    values[i] = warm[name]
-            offset = len(self.unknowns)
-            for j, name in enumerate(name for name in self._possible if name in active):
-                if name in warm:
-                    values[offset + j] = warm[name]
-            if self._uses_dose and _DOSE_KEY in warm:
-                values[-1] = warm[_DOSE_KEY]
-        return np.array(values, dtype=float)
+    def _fixed_concentration(self, log_fixed: float) -> float:
+        if self._fixed_species is None:
+            return 0.0
+        try:
+            return math.exp(log_fixed)
+        except OverflowError:
+            return math.inf
 
     def _residual_function(
-        self, value: float | None, active: frozenset[str], dose_sign: int
+        self,
+        value: float | None,
+        active_names: tuple[str, ...],
+        formula: np.ndarray,
+        dose_sign: int,
     ):
         unknown_count = len(self.unknowns)
-        active_names = [name for name in self._possible if name in active]
         saturated = [*self._always_saturated, *active_names]
         log_fixed = self._fixed_log_concentration(value)
-        if self._fixed_species is None:
-            fixed_concentration = 0.0
-        else:
-            try:
-                fixed_concentration = math.exp(log_fixed)
-            except OverflowError:
-                fixed_concentration = math.inf
-        formula = (
-            self._phase_formula[
-                [self._possible.index(name) for name in active_names]
-            ]
-            if active_names
-            else np.zeros((0, self._inventory.shape[0]))
-        )
-        fixed_scales = self._inventory_scale
+        fixed_concentration = self._fixed_concentration(log_fixed)
 
         def residual(x: np.ndarray) -> np.ndarray:
             log_concentrations = x[:unknown_count]
             concentrations = np.exp(log_concentrations)
-            amounts = (
-                np.exp(x[unknown_count : unknown_count + len(active_names)])
-                if active_names
-                else np.zeros(0, dtype=float)
-            )
-            log_dose = (
-                x[unknown_count + len(active_names)]
-                if self._uses_dose
-                else None
-            )
-            dose = (
-                dose_sign * math.exp(log_dose)
-                if log_dose is not None
-                else 0.0
-            )
+            amounts = np.exp(x[unknown_count : unknown_count + len(active_names)])
             reaction_terms = (
-                self._reaction_a @ log_concentrations
-                + self._reaction_fixed * log_fixed
+                self._reaction_a @ log_concentrations + self._reaction_fixed * log_fixed
             )
             saturation_terms = np.array(
                 [
@@ -460,33 +357,27 @@ class _EquilibriumEngine:
                 self._species_formula.T @ concentrations
                 + self._fixed_formula * fixed_concentration
             )
-            phase_material = (
-                formula.T @ amounts
-                if active_names
-                else np.zeros(self._inventory.shape[0])
-            )
-            numerator = aqueous_material + phase_material - self._inventory
+            numerator = aqueous_material + formula.T @ amounts - self._inventory
             terms = (
                 np.abs(self._species_formula).T @ concentrations
                 + np.abs(self._fixed_formula) * abs(fixed_concentration)
                 + np.abs(formula).T @ amounts
             )
+            balance_scales = self._inventory_scale
             if self._uses_dose:
-                numerator = numerator - dose * self._reagent_formula
-                terms = terms + abs(dose) * self._reagent_abs
+                dose = dose_sign * math.exp(x[-1])
+                dose_scale = abs(dose) * self._reagent_abs
+                numerator -= dose * self._reagent_formula
+                terms += dose_scale
+                balance_scales = balance_scales + dose_scale
             # A base scale that contains either finite initial material or the
             # reagent dose avoids a vanishing gradient when a large amount
             # collapses towards zero. Directions without any such scale use
             # their present material terms plus a small floor.
-            balance_scales = fixed_scales.copy()
-            if self._uses_dose:
-                balance_scales = balance_scales + abs(dose) * self._reagent_abs
-            scaled = balance_scales > 0
-            balance_terms = np.empty_like(numerator)
-            balance_terms[scaled] = numerator[scaled] / balance_scales[scaled]
-            balance_terms[~scaled] = numerator[~scaled] / (
-                terms[~scaled] + ZERO_INVENTORY_SCALE
+            scales = np.where(
+                balance_scales > 0, balance_scales, terms + ZERO_INVENTORY_SCALE
             )
+            balance_terms = numerator / scales
             return np.concatenate(
                 (reaction_terms - self._reaction_log_k, saturation_terms, balance_terms)
             )
@@ -496,26 +387,30 @@ class _EquilibriumEngine:
     def _solve_equality(
         self,
         value: float | None,
-        active: frozenset[str],
+        active_names: tuple[str, ...],
         warm: dict[str, float] | None,
         dose_sign: int,
         reference_state: EquilibriumState | None,
     ) -> tuple[np.ndarray, dict[str, float]] | None:
-        residual = self._residual_function(value, active, dose_sign)
-        default_guess = self._guess(
-            active, None, reference_state, value, dose_sign
-        )
-        attempts: list[np.ndarray] = []
+        formula = self._phase_formula[
+            [self._possible.index(name) for name in active_names]
+        ]
+        residual = self._residual_function(value, active_names, formula, dose_sign)
+        default_guess = self._guess(active_names, formula, reference_state, value)
+        names = [*self.unknowns, *active_names]
+        if self._uses_dose:
+            names.append(_DOSE_KEY)
+        attempts = [default_guess]
         if warm is not None:
-            attempts.append(
-                self._guess(active, warm, reference_state, value, dose_sign)
+            attempts.insert(
+                0,
+                np.array([warm.get(name, v) for name, v in zip(names, default_guess)]),
             )
-        attempts.append(default_guess)
-        if warm is None:
+        else:
             for shift in (math.log(2.0), math.log(10.0)):
                 variant = default_guess.copy()
                 if variant.size:
-                    variant[:-1 if self._uses_dose else None] -= shift
+                    variant[: -1 if self._uses_dose else None] -= shift
                 attempts.append(variant)
         if self._uses_dose and warm is None:
             for seed in (-20.0, 0.0, 20.0):
@@ -524,7 +419,9 @@ class _EquilibriumEngine:
                 attempts.append(variant)
         unique_attempts: list[np.ndarray] = []
         for attempt in attempts:
-            if not any(np.array_equal(attempt, existing) for existing in unique_attempts):
+            if not any(
+                np.array_equal(attempt, existing) for existing in unique_attempts
+            ):
                 unique_attempts.append(attempt)
         for initial in unique_attempts:
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
@@ -533,11 +430,10 @@ class _EquilibriumEngine:
                 continue
             if initial.size == 0:
                 if (
-                    np.all(np.isfinite(initial_residual))
-                    and float(np.max(np.abs(initial_residual), initial=0.0))
+                    np.max(np.abs(initial_residual), initial=0.0)
                     <= ACCEPTANCE_TOLERANCE
                 ):
-                    return np.array([], dtype=float), {}
+                    return initial, {}
                 continue
             try:
                 with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
@@ -551,33 +447,10 @@ class _EquilibriumEngine:
                         gtol=1e-15,
                         max_nfev=4000,
                     )
-            except (ValueError, np.linalg.LinAlgError):
+            except ValueError, np.linalg.LinAlgError:
                 continue
-            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                final_residual = residual(result.x)
-            if not np.all(np.isfinite(final_residual)):
-                continue
-            if (
-                float(np.max(np.abs(final_residual), initial=0.0))
-                > ACCEPTANCE_TOLERANCE
-            ):
-                continue
-            unknown_count = len(self.unknowns)
-            active_names = [name for name in self._possible if name in active]
-            values = {
-                name: float(result.x[i]) for i, name in enumerate(self.unknowns)
-            }
-            values.update(
-                {
-                    name: float(result.x[unknown_count + i])
-                    for i, name in enumerate(active_names)
-                }
-            )
-            if self._uses_dose:
-                values[_DOSE_KEY] = float(
-                    result.x[unknown_count + len(active_names)]
-                )
-            return np.array(result.x, dtype=float), values
+            if np.max(np.abs(result.fun), initial=0.0) <= ACCEPTANCE_TOLERANCE:
+                return result.x, dict(zip(names, map(float, result.x), strict=True))
         return None
 
     def _saturation_index_from_vector(
@@ -602,38 +475,33 @@ class _EquilibriumEngine:
     ) -> tuple[EquilibriumState, dict[str, float], tuple[str, ...]]:
         finite = self._possible
         previous = frozenset(name for name in previous_active if name in finite)
-        queue: deque[frozenset[str]] = deque(
-            [previous, frozenset(), frozenset(finite)]
-        )
+        queue: deque[frozenset[str]] = deque([previous, frozenset(), frozenset(finite)])
         seen: set[frozenset[str]] = set()
-        attempted: list[str] = []
+        detail = "no phase assemblage was checked"
 
-        def inspect(
-            active: frozenset[str],
-        ) -> tuple[
-            frozenset[str] | None,
-            tuple[np.ndarray, dict[str, float]] | None,
-            list[frozenset[str]],
-        ]:
+        # Explore neighbours first, then enumerate any remaining small-system sets.
+        def candidates() -> Iterator[frozenset[str]]:
+            while queue:
+                yield queue.popleft()
+            if len(finite) <= EXHAUSTIVE_ACTIVE_SET_LIMIT:
+                yield from self._active_sets()
+
+        for active in candidates():
+            if active in seen:
+                continue
             seen.add(active)
             if not self._has_sufficient_constraints(active):
-                attempted.append(
-                    "structurally insufficient active phases " + str(sorted(active))
-                )
-                neighbours = [
-                    active | {name} for name in finite if name not in active
-                ]
-                if active:
-                    neighbours.extend(active - {name} for name in active)
-                return None, None, neighbours
+                detail = f"structurally insufficient active phases {sorted(active)}"
+                queue.extend(active | {name} for name in finite if name not in active)
+                queue.extend(active - {name} for name in active)
+                continue
+            active_names = tuple(name for name in finite if name in active)
             solution = self._solve_equality(
-                value, active, warm, dose_sign, reference_state
+                value, active_names, warm, dose_sign, reference_state
             )
             if solution is None:
-                attempted.append(
-                    "no converged equality solution for " + str(sorted(active))
-                )
-                return None, None, []
+                detail = f"no converged equality solution for {sorted(active)}"
+                continue
             x, values = solution
             missing = [
                 name
@@ -643,7 +511,6 @@ class _EquilibriumEngine:
                 > SATURATION_TOLERANCE
             ]
             unknown_count = len(self.unknowns)
-            active_names = [name for name in finite if name in active]
             concentrations = np.exp(x[:unknown_count])
             amounts = np.exp(x[unknown_count : unknown_count + len(active_names)])
             aqueous_material = self._species_formula.T @ concentrations
@@ -659,91 +526,46 @@ class _EquilibriumEngine:
                 if amounts[i] <= PHASE_AMOUNT_RELATIVE_TOLERANCE * scale
             ]
             if not missing and not vanished:
-                return active, (x, values), []
-            neighbours: list[frozenset[str]] = []
-            for name in missing:
-                neighbours.append(active | {name})
-            for name in vanished:
-                neighbours.append(active - {name})
-            if missing:
-                neighbours.append(active | set(missing))
-            if vanished:
-                neighbours.append(active - set(vanished))
-            if missing or vanished:
-                neighbours.append((active - set(vanished)) | set(missing))
-            return None, None, neighbours
-
-        while queue:
-            active = queue.popleft()
-            if active in seen:
-                continue
-            feasible, solution, neighbours = inspect(active)
-            if feasible is not None and solution is not None:
-                x, values = solution
                 return (
-                    self._build_state(value, feasible, x, dose_sign),
+                    self._build_state(value, active_names, x, dose_sign),
                     values,
-                    tuple(name for name in finite if name in feasible),
+                    active_names,
                 )
-            queue.extend(neighbours)
+            queue.extend(active | {name} for name in missing)
+            queue.extend(active - {name} for name in vanished)
+            if missing:
+                queue.append(active | set(missing))
+            if vanished:
+                queue.append(active - set(vanished))
+            if missing and vanished:
+                queue.append((active - set(vanished)) | set(missing))
 
-        if len(finite) <= EXHAUSTIVE_ACTIVE_SET_LIMIT:
-            for size in range(len(finite) + 1):
-                for names in itertools.combinations(finite, size):
-                    active = frozenset(names)
-                    if active in seen:
-                        continue
-                    feasible, solution, _ = inspect(active)
-                    if feasible is not None and solution is not None:
-                        x, values = solution
-                        return (
-                            self._build_state(value, feasible, x, dose_sign),
-                            values,
-                            tuple(name for name in finite if name in feasible),
-                        )
-
-        detail = attempted[-1] if attempted else "no phase assemblage was checked"
         if value is None:
             location = "for the closed system with no added acid or base"
         else:
             location = f"at {self.variable_label} {value}"
-        raise RuntimeError(
-            f"No feasible constrained equilibrium {location}: {detail}"
-        )
+        raise RuntimeError(f"No feasible constrained equilibrium {location}: {detail}")
 
     def _build_state(
         self,
         value: float | None,
-        active: frozenset[str],
+        active_names: tuple[str, ...],
         x: np.ndarray,
         dose_sign: int = 1,
     ) -> EquilibriumState:
         species = self.equilibrium.species
         phases = self.equilibrium.phases
         unknown_count = len(self.unknowns)
-        active_names = [name for name in self._possible if name in active]
-        log_fixed = self._fixed_log_concentration(value)
-
-        concentrations: dict[str, float] = {}
-        if self._fixed_species is None:
-            if value is None:
-                variable_species = self.equilibrium.independent_variable.species
-                value = -x[self._unknown_index[variable_species]] / math.log(10.0)
-            for name in species:
-                concentrations[name] = float(math.exp(x[self._unknown_index[name]]))
-        else:
-            for name in species:
-                if name == self._fixed_species:
-                    try:
-                        concentrations[name] = math.exp(log_fixed)
-                    except OverflowError:
-                        concentrations[name] = math.inf
-                elif name in self._unknown_index:
-                    concentrations[name] = float(
-                        math.exp(x[self._unknown_index[name]])
-                    )
-                else:
-                    concentrations[name] = 0.0
+        if value is None:
+            variable_species = self.equilibrium.independent_variable.species
+            value = -x[self._unknown_index[variable_species]] / math.log(10.0)
+        assert value is not None
+        concentrations = {
+            name: self._fixed_concentration(self._fixed_log_concentration(value))
+            if name == self._fixed_species
+            else math.exp(x[self._unknown_index[name]])
+            for name in species
+        }
 
         phase_states: dict[str, PhaseState] = {}
         active_amounts = {
@@ -755,7 +577,7 @@ class _EquilibriumEngine:
             if name in self._constraints.excess_phases:
                 phase_states[name] = PhaseState("excess", None, saturation_index)
                 continue
-            if name in active:
+            if name in active_amounts:
                 amount = active_amounts[name]
                 phase_states[name] = PhaseState("present", amount, saturation_index)
                 continue
@@ -765,21 +587,13 @@ class _EquilibriumEngine:
             )
             phase_states[name] = PhaseState(status, 0.0, saturation_index)
 
-        dose = 0.0
-        adjuster: str | None = None
-        if self._uses_dose:
-            log_dose = x[unknown_count + len(active_names)]
-            dose = dose_sign * math.exp(log_dose)
-            adjuster = self._adjuster_name
-
-        assert value is not None
         return EquilibriumState(
             value=value,
             variable=self.variable_label,
             concentrations=concentrations,
             phases=phase_states,
-            adjuster=adjuster,
-            dose=dose,
+            adjuster=self._adjuster_name,
+            dose=dose_sign * math.exp(x[-1]) if self._uses_dose else 0.0,
         )
 
     def _materially_reachable_with_positive_dose(self, value: float) -> bool:
@@ -801,62 +615,23 @@ class _EquilibriumEngine:
             return True
         right_hand_side = self._inventory - self._fixed_formula * fixed_concentration
         log_constraints: dict[int, list[float]] = {}
-        unknown_species = set(self.unknowns)
-
-        def record(index: int, log_value: float) -> None:
-            if math.isfinite(log_value):
-                log_constraints.setdefault(index, []).append(log_value)
-
-        for reaction in self.equilibrium.reactions:
-            unknown_participants = [
-                name for name in reaction.nu if name in self._unknown_index
-            ]
-            if len(unknown_participants) != 1:
+        excess = (self.equilibrium.phases[name] for name in self._always_saturated)
+        for reaction in itertools.chain(self.equilibrium.reactions, excess):
+            # The phase itself and the fixed species are not aqueous unknowns.
+            participants = [name for name in reaction.nu if name in self._unknown_index]
+            if len(participants) != 1:
                 continue
-            name = unknown_participants[0]
-            coefficient = reaction.nu[name]
-            fixed_coefficient = (
+            name = participants[0]
+            fixed = (
                 reaction.nu.get(self._fixed_species, 0)
                 if self._fixed_species is not None
                 else 0
             )
-            record(
-                self._unknown_index[name],
-                (
-                    math.log(reaction.k)
-                    - fixed_coefficient * log_fixed
+            log_value = (math.log(reaction.k) - fixed * log_fixed) / reaction.nu[name]
+            if math.isfinite(log_value):
+                log_constraints.setdefault(self._unknown_index[name], []).append(
+                    log_value
                 )
-                / coefficient,
-            )
-        for name in self._always_saturated:
-            phase = self.equilibrium.phases[name]
-            participants = {
-                participant: coefficient
-                for participant, coefficient in phase.nu.items()
-                if participant != name
-            }
-            unknown_participants = [
-                participant
-                for participant in participants
-                if participant in unknown_species
-            ]
-            if len(unknown_participants) != 1:
-                continue
-            unknown_name = unknown_participants[0]
-            coefficient = participants[unknown_name]
-            fixed_coefficient = (
-                participants.get(self._fixed_species, 0)
-                if self._fixed_species is not None
-                else 0
-            )
-            record(
-                self._unknown_index[unknown_name],
-                (
-                    math.log(phase.k)
-                    - fixed_coefficient * log_fixed
-                )
-                / coefficient,
-            )
 
         fixed_unknown: dict[int, float] = {}
         for index, log_values in log_constraints.items():
@@ -870,25 +645,20 @@ class _EquilibriumEngine:
             if concentration > 0:
                 fixed_unknown[index] = concentration
 
-        rows = self._inventory.shape[0]
         free_indices = [
-            index
-            for index in range(len(self.unknowns))
-            if index not in fixed_unknown
-        ]
-        columns = [
-            self._species_formula[free_indices].T
-            if free_indices
-            else np.zeros((rows, 0))
+            index for index in range(len(self.unknowns)) if index not in fixed_unknown
         ]
         for index, concentration in fixed_unknown.items():
             right_hand_side = (
                 right_hand_side - self._species_formula[index] * concentration
             )
-        if self._possible:
-            columns.append(self._phase_formula.T)
-        columns.append((-self._reagent_formula).reshape(rows, 1))
-        matrix = np.column_stack(columns)
+        matrix = np.column_stack(
+            (
+                self._species_formula[free_indices].T,
+                self._phase_formula.T,
+                -self._reagent_formula,
+            )
+        )
         try:
             result = linprog(
                 np.zeros(matrix.shape[1]),
@@ -993,9 +763,7 @@ class EquilibriumSolver:
             return initial
         side = self._side(value, initial)
         engine = self._adjuster_engines.get(side)
-        if engine is None:
-            raise ValueError(self._unreachable_message(side, value, initial))
-        if not engine._materially_reachable_with_positive_dose(value):
+        if engine is None or not engine._materially_reachable_with_positive_dose(value):
             raise ValueError(self._unreachable_message(side, value, initial))
         try:
             state, _, _ = engine._solve_point(
@@ -1017,29 +785,15 @@ class EquilibriumSolver:
         initial = self.solve_initial()
         results: dict[float, EquilibriumState] = {initial.value: initial}
         grid = self.variable_values()
-        for side in ("decrease", "increase"):
-            engine = self._adjuster_engines.get(side)
-            if engine is None:
-                continue
-            if side == "decrease":
-                points = [
-                    value
-                    for value in grid
-                    if value < initial.value
-                    and not self._same_coordinate(value, initial.value)
-                ]
-                points.sort(reverse=True)
-            else:
-                points = [
-                    value
-                    for value in grid
-                    if value > initial.value
-                    and not self._same_coordinate(value, initial.value)
-                ]
-                points.sort()
+        for side, engine in self._adjuster_engines.items():
+            points = reversed(grid) if side == "decrease" else iter(grid)
             warm: dict[str, float] | None = None
             previous_active: tuple[str, ...] = ()
             for value in points:
+                if self._side(value, initial) != side or self._same_coordinate(
+                    value, initial.value
+                ):
+                    continue
                 if not engine._materially_reachable_with_positive_dose(value):
                     break
                 try:
