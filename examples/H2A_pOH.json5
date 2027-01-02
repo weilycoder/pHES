@@ -24,7 +24,7 @@
     "Na⁺": 0.001,
     water: "inf",
   },
-  display_species: ["H₂A", "HA⁻", "A²⁻"],
+  display: ["H₂A", "HA⁻", "A²⁻"],
   // The decrease side lowers pOH (adds OH⁻ as NaOH); the increase side adds HCl.
   adjusters: {
     decrease: {

@@ -28,7 +28,7 @@ poetry run python -m pHES --help
 
 ## 输入文件
 
-输入为 UTF-8 JSON5，支持注释与尾随逗号。根对象必须包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable`，可选 `adjusters`、`display_species`、`mark_initial`；其他字段会报错。
+输入为 UTF-8 JSON5，支持注释与尾随逗号。根对象必须包含 `species`、`reactions`、`phases`、`initial_amounts` 和 `independent_variable`，可选 `adjusters`、`display`、`mark_initial`；其他字段会报错。
 
 ```json5
 {
@@ -67,7 +67,7 @@ poetry run python -m pHES --help
       "additions": { "Na⁺": 1, "OH⁻": 1 },
     },
   },
-  "display_species": ["H₂A", "HA⁻", "A²⁻"],
+  "display": ["H₂A", "HA⁻", "A²⁻"],
   "mark_initial": true,
   "independent_variable": {
     "species": "H⁺",
@@ -86,7 +86,7 @@ poetry run python -m pHES --help
 | `phases` | 对象 | 纯相；值为 `{k, nu}`，`nu` 是该相的溶解反应。 |
 | `initial_amounts` | 对象 | 每升溶液的初始物质的量；键为已声明物种或相名，值为有限非负浮点数，或仅用于纯相的 `"inf"`。 |
 | `adjusters` | 对象（可选） | 显式调节剂，只能含 `decrease`、`increase` 两侧；省略或 `{}` 表示不配置。 |
-| `display_species` | 数组（可选） | 仅用于绘图的水溶液物种子集；非空、无重复，按列出顺序绘制。 |
+| `display` | 数组（可选） | 仅用于绘图的已声明水溶液物种与有限纯相混合列表；非空、无重复，按列出顺序绘制。纯相在左侧纵轴显示每升溶液中的平衡剩余量；截断阈值取所选曲线全部非零正值的最小值，低于阈值的纯相点不绘制。 |
 | `mark_initial` | 布尔值（可选） | 是否额外绘制闭合坐标的竖直虚线；默认 `false`。必须为 JSON 布尔值。 |
 | `independent_variable` | 对象 | 自变量；只含 `species`、`grid`，可选 `label`。 |
 
@@ -96,7 +96,7 @@ poetry run python -m pHES --help
 
 所有标量按 JSON 实际类型严格检查：整数字段必须是 `int`，浮点字段必须是 `float`（例如 `0.1` 而非 `1`），布尔值不能当数字；`k`、初始量和 `grid` 必须有限。
 
-`display_species` 只影响绘图，不改变求解和结果：未列出的物种仍参与求解，`EquilibriumState.concentrations` 始终含全部水溶液物种。省略时显示全部已声明水溶液物种，纯相不能列入。
+`display` 只影响绘图，不改变求解和结果。它是可选的非空数组，按列出顺序混合选择已声明水溶液物种和有限纯相：物种取 `EquilibriumState.concentrations` 中的浓度，有限相取 `PhaseState.amount`，两者都画在左侧纵轴。绘图阈值取当前所选物种浓度和有限相剩余量中全部非零正值的最小值；未选中的数据不参与计算；若所选数据全为零，有限相零值仍不绘制。低于阈值的有限相原始数值不绘制，恰好等于阈值的数值保留；被截断的原始点不会以阈值代替，曲线在该处断开。若截断点旁有高于阈值的可见点，则朝截断点移动两点横坐标间距的 $10^{-12}$，在该处画到阈值的短线。初始量为 `0.0` 的有限相可以列入，其 `exhausted` 和 `absent` 状态的 `0` 因低于阈值而不会显示。该截断只作用于有限相曲线，不影响水溶液浓度，也不受 `log_scale` 设置影响。若某相的全部数据都被截断，图例仍保留相名，但图上没有可见的该相数据线。省略 `display` 时显示全部已声明水溶液物种且不绘制任何纯相；纯相不能是初始量为 `"inf"` 的足量相；数组必须非空、无重复，且每个名称都必须是已声明水溶液物种或有限纯相。
 
 `mark_initial` 只控制是否多画一条竖线，闭合平衡本身总会计算并作为结果点返回。
 
@@ -154,7 +154,7 @@ poetry run python -m pHES --help
 
 ## 结果、命令行与 Python API
 
-命令行按 `display_species`（省略时为全部水溶液物种）绘制浓度–自变量曲线，横轴名称取自 `independent_variable.label`，纯相不画入浓度图。结果总含闭合点；`mark_initial` 为 `true` 时额外用竖直虚线标出闭合坐标，单点结果与标记重合时不重复画线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出并在标准错误给出无回溯的信息。
+命令行按 `display` 的顺序，在左侧对数纵轴上绘制所选水溶液物种的浓度和有限相的 $n/V$（单位 mol·L⁻¹），横轴名称取自 `independent_variable.label`；省略 `display` 时显示全部水溶液物种且不绘制纯相。有限相低于所选曲线全部非零正值最小值的原始点不绘制，恰好等于该阈值的点保留；在相邻可见点朝截断点移动局部横坐标间距的 $10^{-12}$ 处绘制短线表示截断。所有曲线共用图例。结果总含闭合点；`mark_initial` 为 `true` 时额外用竖直虚线标出闭合坐标，单点结果与标记重合时不重复画线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出并在标准错误给出无回溯的信息。
 
 ```python
 from pHES.parser import EquilibriumInput
@@ -183,7 +183,7 @@ assert abs(water.saturation_index) <= 1e-8
 
 figure, axes = plot_speciation(
     states,
-    species=equilibrium.display_species,
+    display=equilibrium.display,
     initial_state=initial_state,
 )
 figure.savefig("speciation.png")
@@ -209,7 +209,7 @@ figure.savefig("speciation.png")
 
 `EquilibriumSolver.solve_initial()` 返回不额外加料的单一闭合状态。`solve()` 返回含闭合点与两侧可达网格点的字典，按键升序；未配置的一侧和无法继续到达的网格点不会出现在结果中。`solve_at()` 不做这种省略：目标不可达、对应侧未配置或需要负剂量时抛出 `ValueError`，其他求解失败抛出 `RuntimeError`。
 
-`plot_speciation` 接受结构化状态或 `{坐标值: {物种名: 浓度}}` 映射。结构化状态用 `state.variable` 作横轴名，普通映射默认 `Independent variable`，也可用 `xlabel` 指定。关键字参数 `species` 指定显示的物种及顺序；名称不在第一个结果中时抛 `KeyError`。`initial_state` 接受闭合 `EquilibriumState`，在其 `value` 处画竖直虚线且不加入图例、不修改结果；若标记不在结果坐标范围内、结果为空，或标记的自变量名与结构化结果不一致，抛 `ValueError`。函数返回根 `Figure`：传入 `SubFigure` 中的 `Axes` 时返回所属根图。
+`plot_speciation` 接受结构化状态或 `{坐标值: {物种名: 浓度}}` 映射。结构化状态用 `state.variable` 作横轴名，普通映射默认 `Independent variable`，也可用 `xlabel` 指定。关键字参数 `display` 按顺序指定要绘制的水溶液物种与有限纯相；结构化结果中，名称在 `concentrations` 中按浓度绘制，在 `phases` 中按每升溶液中的 `PhaseState.amount` 绘制，两者共用左侧纵轴和 `log_scale` 设置。阈值取所有所选曲线非零正值的最小值；低于阈值的有限相原始数值不绘制，恰好等于阈值的值保留。与截断区相邻且高于阈值的可见点朝截断点偏移局部横坐标间距的 $10^{-12}$ 后，会绘制到阈值的短线段。结果必须全部为结构化状态或全部为普通浓度映射，混合时抛 `TypeError`；普通映射无法提供纯相，因此纯相名称会按缺失名称以 `KeyError` 报错。其他名称缺失也抛 `KeyError`，足量相、空结果但显式传入 `display` 时抛 `ValueError`。省略 `display` 时绘制全部水溶液物种且不选择纯相；传入空序列时不绘制曲线。选择了至少一个有限相时纵轴标签为 `Concentration or phase amount (mol L⁻¹)`，否则保持 `Concentration`。`initial_state` 接受闭合 `EquilibriumState`，在其 `value` 处画竖直虚线且不加入图例、不修改结果；若标记不在结果坐标范围内、结果为空，或标记的自变量名与结构化结果不一致，抛 `ValueError`。函数返回根 `Figure` 和主轴 `Axes`：传入 `SubFigure` 中的 `Axes` 时返回所属根图。
 
 ## 许可证
 

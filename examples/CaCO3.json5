@@ -31,8 +31,8 @@
     "CaCO3(s)": 0.01,
     water: "inf",
   },
-  // Show only the calcium and carbonate species; omit H⁺ and OH⁻.
-  display_species: ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"],
+  // Show selected species and the equilibrium amount of the finite solid.
+  display: ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻", "CaCO3(s)"],
   adjusters: {
     decrease: {
       name: "HCl",

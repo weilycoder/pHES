@@ -35,9 +35,7 @@ class EquilibriumInput:
             )
 
         self.species: dict[str, Species] = {}
-        for name, value in require_type(
-            data.pop("species"), dict, "species"
-        ).items():
+        for name, value in require_type(data.pop("species"), dict, "species").items():
             require_type(name, str, "species name")
             definition = require_type(value, dict, "species definition")
             unexpected = set(definition) - {"charge"}
@@ -60,9 +58,7 @@ class EquilibriumInput:
             self.reactions.append(Reaction(**definition))
 
         self.phases: dict[str, Phase] = {}
-        for name, value in require_type(
-            data.pop("phases"), dict, "phases"
-        ).items():
+        for name, value in require_type(data.pop("phases"), dict, "phases").items():
             require_type(name, str, "phase name")
             definition = require_type(value, dict, "phase definition")
             unexpected = set(definition) - {"k", "nu"}
@@ -79,18 +75,18 @@ class EquilibriumInput:
                 + ", ".join(sorted(collisions))
             )
 
-        raw_amounts = require_type(
-            data.pop("initial_amounts"), dict, "initial amounts"
-        )
+        raw_amounts = require_type(data.pop("initial_amounts"), dict, "initial amounts")
         self.initial_amounts: dict[str, float] = {}
         for name, value in raw_amounts.items():
             require_type(name, str, "initial amount name")
             if name not in self.species and name not in self.phases:
-                raise ValueError(f"Initial amount refers to unknown species or phase: {name!r}")
+                raise ValueError(
+                    f"Initial amount refers to unknown species or phase: {name!r}"
+                )
             if type(value) is str:
                 if value != "inf":
                     raise ValueError(
-                        f"Initial amount for {name!r} must be a finite float or \"inf\""
+                        f'Initial amount for {name!r} must be a finite float or "inf"'
                     )
                 if name not in self.phases:
                     raise ValueError(
@@ -101,7 +97,7 @@ class EquilibriumInput:
                 require_type(value, float, "initial amount")
                 if not math.isfinite(value) or value < 0:
                     raise ValueError(
-                        "Initial amounts must be finite and non-negative floats, or \"inf\" for a phase"
+                        'Initial amounts must be finite and non-negative floats, or "inf" for a phase'
                     )
                 amount = value
             self.initial_amounts[name] = amount
@@ -129,13 +125,9 @@ class EquilibriumInput:
             for side in ("decrease", "increase"):
                 if side not in adjusters:
                     continue
-                self.adjusters[side] = self._parse_adjuster(
-                    side, adjusters[side]
-                )
+                self.adjusters[side] = self._parse_adjuster(side, adjusters[side])
             names = [adjuster.name for adjuster in self.adjusters.values()]
-            duplicates = sorted(
-                {name for name in names if names.count(name) > 1}
-            )
+            duplicates = sorted({name for name in names if names.count(name) > 1})
             if duplicates:
                 raise ValueError(
                     "Adjuster names must be unique: " + ", ".join(duplicates)
@@ -179,31 +171,27 @@ class EquilibriumInput:
             species=species, label=label, grid=grid
         )
 
-        raw_display = data.pop("display_species", _MISSING)
+        raw_display = data.pop("display", _MISSING)
         if raw_display is _MISSING:
-            self.display_species = tuple(self.species)
+            self.display = tuple(self.species)
         else:
-            display = require_type(raw_display, list, "display species")
+            display = require_type(raw_display, list, "display")
             if not display:
-                raise ValueError("Display species must contain at least one species")
+                raise ValueError("Display must contain at least one species or phase")
             for name in display:
-                require_type(name, str, "display species name")
-                if name not in self.species:
-                    if name in self.phases:
-                        raise ValueError(
-                            f"Display species must be an aqueous species, not a phase: {name!r}"
-                        )
+                require_type(name, str, "display name")
+                if name not in self.species and name not in self.phases:
                     raise ValueError(
-                        f"Display species is not a declared aqueous species: {name!r}"
+                        f"Display entry is not a declared species or pure phase: {name!r}"
                     )
-            duplicates = sorted(
-                {name for name in display if display.count(name) > 1}
-            )
+                if name in self.phases and math.isinf(self.initial_amounts[name]):
+                    raise ValueError(f"Display contains an excess phase: {name!r}")
+            duplicates = sorted({name for name in display if display.count(name) > 1})
             if duplicates:
                 raise ValueError(
-                    "Display species contains duplicates: " + ", ".join(duplicates)
+                    "Display contains duplicates: " + ", ".join(duplicates)
                 )
-            self.display_species = tuple(display)
+            self.display = tuple(display)
 
         self.mark_initial = require_type(
             data.pop("mark_initial", False), bool, "mark_initial"
@@ -249,9 +237,7 @@ class EquilibriumInput:
                     f"{side} adjuster additions reference unknown aqueous "
                     f"species: {species_name!r}"
                 )
-            value = require_type(
-                coefficient, int, "adjuster addition coefficient"
-            )
+            value = require_type(coefficient, int, "adjuster addition coefficient")
             if value <= 0:
                 raise ValueError(
                     "Adjuster addition coefficients must be positive integers"

@@ -27,7 +27,7 @@
     "Na⁺": 0.001,
     water: "inf",
   },
-  display_species: ["H₂A", "HA⁻", "A²⁻"],
+  display: ["H₂A", "HA⁻", "A²⁻"],
   // To lower pH, add an explicit HCl dose; to raise pH, add an explicit NaOH dose.
   adjusters: {
     decrease: {

@@ -21,7 +21,7 @@ def base_input(*, phases="{}", amounts='{"A":0.1}'):
 class ParserTests(unittest.TestCase):
     @staticmethod
     def with_display(text, value):
-        return text[:-1] + f',"display_species":{value}}}'
+        return text[:-1] + f',"display":{value}}}'
 
     def test_old_totals_and_kw_are_rejected_with_migration_message(self):
         for old in (
@@ -377,35 +377,47 @@ class ParserTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     parse_input(text)
 
-    def test_display_species_defaults_to_all_declared_species(self):
+    def test_display_defaults_to_all_declared_species(self):
         equilibrium = parse_input(base_input())
-        self.assertEqual(equilibrium.display_species, ("A", "H⁺"))
+        self.assertEqual(equilibrium.display, ("A", "H⁺"))
 
-    def test_display_species_keeps_the_configured_subset_and_order(self):
-        equilibrium = parse_input(self.with_display(base_input(), '["H⁺", "A"]'))
-        self.assertEqual(equilibrium.display_species, ("H⁺", "A"))
-
-    def test_display_species_must_reference_declared_aqueous_species(self):
-        with self.assertRaisesRegex(ValueError, "not a declared aqueous species"):
-            parse_input(self.with_display(base_input(), '["missing"]'))
-
+    def test_display_keeps_mixed_species_and_finite_phases_in_order(self):
         text = base_input(
-            phases='{"P":{"k":2.0,"nu":{"P":-1,"A":1}}}',
-            amounts='{"A":0.1,"P":0.1}',
+            phases=(
+                '{"P":{"k":2.0,"nu":{"P":-1,"A":1}},'
+                '"Q":{"k":2.0,"nu":{"Q":-1,"A":1}}}'
+            ),
+            amounts='{"A":0.1,"P":0.0,"Q":0.1}',
         )
-        with self.assertRaisesRegex(ValueError, "not a phase"):
-            parse_input(self.with_display(text, '["P"]'))
+        equilibrium = parse_input(self.with_display(text, '["Q", "A", "P"]'))
+        self.assertEqual(equilibrium.display, ("Q", "A", "P"))
 
-    def test_display_species_must_be_a_nonempty_unique_string_list(self):
+    def test_display_must_reference_declared_species_or_finite_phases(self):
+        text = base_input(
+            phases=(
+                '{"P":{"k":2.0,"nu":{"P":-1,"A":1}},'
+                '"Q":{"k":2.0,"nu":{"Q":-1,"A":1}}}'
+            ),
+            amounts='{"A":0.1,"P":0.0,"Q":"inf"}',
+        )
         cases = [
             ("[]", ValueError, "at least one"),
             ('["A", "A"]', ValueError, "duplicates: A"),
-            ('"A"', TypeError, "display species"),
-            ("[1]", TypeError, "display species name"),
+            ('"A"', TypeError, "display"),
+            ("[1]", TypeError, "display name"),
+            ('["missing"]', ValueError, "not a declared species or pure phase"),
+            ('["Q"]', ValueError, "excess phase"),
         ]
         for value, exception, message in cases:
             with self.subTest(value=value), self.assertRaisesRegex(exception, message):
-                parse_input(self.with_display(base_input(), value))
+                parse_input(self.with_display(text, value))
+
+    def test_legacy_display_fields_are_not_accepted(self):
+        for field in ("display_species", "display_phases"):
+            with self.subTest(field=field):
+                text = base_input()[:-1] + f',"{field}":["A"]}}'
+                with self.assertRaisesRegex(ValueError, "Unexpected keys"):
+                    parse_input(text)
 
 
 if __name__ == "__main__":

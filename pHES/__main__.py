@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"{args.input_file}: {exc}")
     plot_speciation(
         results,
-        species=equilibrium.display_species,
+        display=equilibrium.display,
         initial_state=marker,
     )
     plt.show()

@@ -52,7 +52,7 @@
 
     water: "inf",
   },
-  display_species: ["NH₃", "NH₄⁺", "Ag⁺", "Ag(NH₃)₂⁺"],
+  display: ["NH₃", "NH₄⁺", "Ag⁺", "Ag(NH₃)₂⁺"],
   adjusters: {
     decrease: {
       name: "HNO₃",

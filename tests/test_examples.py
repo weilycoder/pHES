@@ -28,11 +28,11 @@ class ExampleOutputTests(unittest.TestCase):
                     "poetry run python -m tests.example_outputs",
                 )
 
-    def test_calcium_carbonate_example_configures_a_display_subset(self):
+    def test_calcium_carbonate_example_configures_display(self):
         equilibrium = EquilibriumInput(EXAMPLES_DIRECTORY / "CaCO3.json5")
         self.assertEqual(
-            equilibrium.display_species,
-            ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"),
+            equilibrium.display,
+            ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻", "CaCO3(s)"),
         )
 
 
