@@ -25,6 +25,7 @@ packages = [{ include = "pHES" }]
 ruff = "*"
 black = "*"
 pyright = "*"
+scipy-stubs = "*"
 
 [[tool.poetry.source]]
 name = "aliyun"
