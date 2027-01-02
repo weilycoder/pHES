@@ -358,36 +358,30 @@ def plot_speciation(
 
     if log_handles and linear_handles:
         assert linear_axis is not None
-        for axis, title, handles, names, anchor_x in (
-            (
-                ax,
-                "Left axis — log",
-                log_handles,
-                log_names,
-                0.15,
-            ),
-            (
-                linear_axis,
-                "Right axis — linear",
-                linear_handles,
-                linear_names,
-                0.85,
-            ),
-        ):
-            legend = axis.legend(
-                [_legend_heading(title), *handles],
-                [title, *names],
-                loc="upper center",
-                bbox_to_anchor=(anchor_x, -0.05),
-                fontsize=8,
-            )
-            legend.get_texts()[0].set_fontweight("bold")
+        figure.legend(
+            log_handles,
+            log_names,
+            loc="outside lower left",
+            fontsize=8,
+            ncols=4,
+            frameon=False,
+        )
+        figure.legend(
+            linear_handles,
+            linear_names,
+            loc="outside lower right",
+            fontsize=8,
+            ncols=4,
+            frameon=False,
+        )
     elif legend_handles:
         figure.legend(
             legend_handles,
             legend_labels,
             loc="outside lower center",
             fontsize=8,
+            ncols=8,
+            frameon=False,
         )
 
     return figure, ax
