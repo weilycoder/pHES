@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file gives coding agents and automated contributors the working rules for this repository. Read it before changing code, inputs, or documentation.
+This file gives coding agents and automated contributors the working rules for this repository. Read it before changing code, inputs, or documentation. `README.md` is the Chinese usage guide for human users; AI assistants do not need to read it. Use this file as the reference for implementation details and contributor requirements.
 
 ## Project overview
 
@@ -10,10 +10,11 @@ The model combines homogeneous mass-action equations, pure-phase saturation, fin
 
 ## Documentation synchronization (required)
 
-Documentation is part of the definition of done for every change, not a follow-up task. Read `README.md` and this file before editing, and review both again before finishing.
+Documentation is part of the definition of done for every change, not a follow-up task. AI assistants and coding agents do not need to read `README.md` for implementation work; this file is the authoritative guide for implementation details, numerical behavior, tests, and contributor workflow. Read this file before editing and review it again before finishing.
 
 - Every user- or contributor-visible change must update the relevant documentation in the same change set: behavior, numerical methods or bounds, defaults, validation and error messages, input/output formats, CLI or Python API, examples, dependencies, supported environment, tests, project layout, and development workflow.
-- `README.md` is the Chinese user-facing guide; `AGENTS.md` is the English guide for coding agents and contributors. Update each affected file; if a fact is documented in both, update both. Keep commands, field names, examples, formulas, paths, and stated limitations consistent with the implementation, and run or test changed examples where practical.
+- `README.md` is the Chinese guide for human users and is limited to installation and usage: installation, input format, CLI usage, and public Python API. Update it when those usage-facing facts change, and keep commands, field names, examples, paths, and stated limitations consistent with the implementation. Do not put implementation details back into `README.md`; document them in this file.
+- `AGENTS.md` is the English guide for coding agents and contributors and is the home for implementation details. Update it for every behavior or implementation change that affects documented internals, numerical methods or bounds, validation, tests, project layout, or development workflow. If a fact is documented in both files, update both.
 - A behavior change is incomplete while either document is known to be stale. A purely internal refactor still requires a docs review, though it may need no text change.
 - In the final summary, state which documentation files were updated, or explicitly state that you reviewed them and no update was needed.
 
@@ -24,8 +25,8 @@ Python **3.15 or newer** is required; the code uses modern syntax such as PEP 69
 ```powershell
 poetry install
 poetry run python -m unittest discover -s tests -v          # full suite
-poetry run ruff check .                                     # must pass before every commit
-poetry run pyright                                          # must report no errors
+poetry run ruff check .                                     # required for Python changes and before every commit
+poetry run pyright                                          # required for Python changes and before every commit
 poetry run python -m pHES examples/H2A.json5                # sample simulations open a Matplotlib window
 poetry run python -m pHES examples/CaCO3.json5
 poetry run python -m pHES examples/H2A_pOH.json5
@@ -64,7 +65,7 @@ Data flows from `EquilibriumInput` through validation and conservation reduction
 - `mark_initial` is an optional strict boolean, default `false`. The closed zero-dose equilibrium is always solved and included in `solve()` regardless of this field. When `true`, the plot additionally draws a vertical dashed line at the closed state's selected coordinate; `false` or omission suppresses only that marker.
 - After parsing and schema validation, `EquilibriumInput` requires charge consistency. Every homogeneous and phase dissolution reaction has zero net participant charge, with pure phases neutral. Every configured adjuster unit dose has zero net charge. The sum of `charge * initial_amount` over finite aqueous initial amounts is zero relative to the sum of absolute terms within a `1e-12` relative tolerance, so missing counterions are errors and never synthesized. The charge check skips unknown reaction, phase, or adjuster participants so the structural validator can report those unchanged; `EquilibriumSolver` still performs structural validation.
 - Validation failures in the library should be explicit `ValueError`, `TypeError`, or `KeyError` where consistent with current code. The CLI catches expected input, parsing, and solve failures and converts them to argparse errors: exit code `2`, message on stderr, no traceback. Do not broadly catch unrelated programming errors in the CLI.
-- When changing a validation rule, update the Chinese `README.md`, the regression tests, and the example inputs if the accepted format changes.
+- When changing a validation rule, update the regression tests, this file, and the example inputs if the accepted format changes. Update the Chinese `README.md` only when the change affects usage-facing input rules or error behavior.
 
 ## Model and invariants
 
@@ -103,7 +104,7 @@ Preserve these semantics unless the task explicitly changes the model:
 ## Code and documentation conventions
 
 - Match the existing small, typed, straightforward Python style. Use four spaces, keep functions focused, and prefer existing standard-library/SciPy facilities over new dependencies.
-- Keep code-facing text, identifiers, exception messages, and docstrings in English. Follow the mandatory documentation synchronization rules above for both this file and `README.md`.
+- Keep code-facing text, identifiers, exception messages, and docstrings in English. Follow the mandatory documentation synchronization rules above; keep `README.md` usage-only and record implementation details in this file.
 - Keep `pHES/__init__.py` minimal unless the task explicitly calls for a public re-export API; current callers import concrete modules such as `pHES.parser`, `pHES.solver`, and `pHES.visualizer`.
 - Do not hand-edit generated artifacts: `__pycache__/`, `*.pyc`, `dist/`, or build output. Remove local caches or test figures only when needed for troubleshooting, not as part of a feature change.
 - Do not change dependency ranges, the package build configuration, or the Poetry source unless required by the task.
@@ -114,4 +115,4 @@ Preserve these semantics unless the task explicitly changes the model:
 - Parser and CLI cases use temporary directories and UTF-8 files. Successful CLI tests must avoid a real plotting window by patching the plotting/display boundary, or test the solver and visualizer APIs directly.
 - Example regression tests read the JSON5 inputs under `examples/` and compare the SHA-256 of each example's canonical `solve()` data with the digest stored under that input's name in the single human-readable `examples/output_hashes.json` file. The canonical data is an array of states ordered by their original coordinates, including each coordinate, variable, adjuster, dose, concentrations, and phase states. JSON object keys are sorted, and compact UTF-8 serialization has no indentation or trailing newline. Precision is limited only for hashing, never in solver results: grid coordinates remain unchanged; the closed coordinate uses six decimal places; doses, amounts, and concentrations use five significant digits; concentrations with magnitude below `1e-150` become `0.0`; saturation indices use five decimal places with rounded negative zero normalized to `0.0`. Names, statuses, `None`, exact zero doses, and zero amounts remain unchanged. This reduces last-bit false alarms but is not a tolerant comparison: rounding boundaries can still change the digest. Only the digests are saved, not full outputs or images. When example inputs or solver output intentionally change, regenerate the digest file with `poetry run python -m tests.example_outputs` and review the diff before committing. Keep other tests self-contained by constructing their models inside the test suite; `tests/fixtures.py` provides shared parsing, model-building, phase-amount, and charge helpers, not copies of example inputs.
 - Use relative tolerances where concentrations are extreme and absolute tolerances for log-space identities or residuals. Cover both large and small finite amounts and constants when changing scaling, phase residual logic, or saturation checks.
-- Before finishing, review the full diff, check documentation reflects it, run `poetry run ruff check .`, `poetry run pyright`, and the relevant tests, and confirm `git status`. A commit must not be created unless ruff and pyright pass. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.
+- Before finishing, review the full diff, check documentation reflects it, run the relevant tests, and confirm `git status`. If Python code was modified, run `poetry run ruff check .` and `poetry run pyright` and do not create a commit unless both pass. Documentation-only changes do not require ruff or pyright. Report only changes actually made and which docs were updated or reviewed. Do not commit, push, or rewrite history unless explicitly asked.
