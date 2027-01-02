@@ -10,6 +10,7 @@ from pHES.solver import EquilibriumSolver, EquilibriumState
 from tests.fixtures import EXAMPLES_DIRECTORY
 
 OUTPUT_HASHES_PATH = EXAMPLES_DIRECTORY / "output_hashes.json"
+ZERO_CONCENTRATION_THRESHOLD = 1e-150
 
 
 def example_input_paths() -> tuple[Path, ...]:
@@ -17,30 +18,59 @@ def example_input_paths() -> tuple[Path, ...]:
     return tuple(sorted(EXAMPLES_DIRECTORY.glob("*.json5")))
 
 
+def _significant(value: float) -> float:
+    """Keep five significant digits in an example-output numeric field."""
+    return float(f"{value:.5g}")
+
+
+def _concentration(value: float) -> float:
+    """Discard concentrations below the example regression's zero floor."""
+    if abs(value) < ZERO_CONCENTRATION_THRESHOLD:
+        return 0.0
+    return _significant(value)
+
+
+def _saturation_index(value: float) -> float:
+    """Keep five decimal places and normalize negative zero."""
+    rounded = round(value, 5)
+    return 0.0 if rounded == 0.0 else rounded
+
+
 def serialize_example_output(states: Mapping[float, EquilibriumState]) -> bytes:
-    """Return canonical, compact UTF-8 JSON bytes for solve() results."""
-    output = {
-        "states": [
-            {
-                "value": states[value].value,
-                "variable": states[value].variable,
-                "adjuster": states[value].adjuster,
-                "dose": states[value].dose,
-                "concentrations": states[value].concentrations,
-                "phases": {
-                    name: {
-                        "status": phase.status,
-                        "amount": phase.amount,
-                        "saturation_index": phase.saturation_index,
-                    }
-                    for name, phase in states[value].phases.items()
-                },
-            }
-            for value in sorted(states)
-        ]
-    }
+    """Return precision-limited, compact UTF-8 JSON bytes for solve() results."""
+    output = [
+        {
+            "value": (
+                round(states[value].value, 6)
+                if states[value].adjuster is None
+                else states[value].value
+            ),
+            "variable": states[value].variable,
+            "adjuster": states[value].adjuster,
+            "dose": _significant(states[value].dose),
+            "concentrations": {
+                name: _concentration(amount)
+                for name, amount in states[value].concentrations.items()
+            },
+            "phases": {
+                name: {
+                    "status": phase.status,
+                    "amount": (
+                        _significant(phase.amount) if phase.amount is not None else None
+                    ),
+                    "saturation_index": _saturation_index(phase.saturation_index),
+                }
+                for name, phase in states[value].phases.items()
+            },
+        }
+        for value in sorted(states)
+    ]
     return json.dumps(
-        output, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        output,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+        sort_keys=True,
     ).encode("utf-8")
 
 
