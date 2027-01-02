@@ -173,25 +173,28 @@ class EquilibriumInput:
 
         raw_display = data.pop("display", _MISSING)
         if raw_display is _MISSING:
-            self.display = tuple(self.species)
+            self.display = {"log": tuple(self.species), "linear": ()}
         else:
-            display = require_type(raw_display, list, "display")
-            if not display:
+            display = require_type(raw_display, dict, "display")
+            unexpected = set(display) - {"log", "linear"}
+            if unexpected:
+                raise ValueError(
+                    "Unexpected keys in display definition: "
+                    + ", ".join(sorted(unexpected))
+                )
+            parsed = {
+                scale: self._parse_display_entries(display.get(scale, []), scale)
+                for scale in ("log", "linear")
+            }
+            names = parsed["log"] + parsed["linear"]
+            if not names:
                 raise ValueError("Display must contain at least one species or phase")
-            for name in display:
-                require_type(name, str, "display name")
-                if name not in self.species and name not in self.phases:
-                    raise ValueError(
-                        f"Display entry is not a declared species or pure phase: {name!r}"
-                    )
-                if name in self.phases and math.isinf(self.initial_amounts[name]):
-                    raise ValueError(f"Display contains an excess phase: {name!r}")
-            duplicates = sorted({name for name in display if display.count(name) > 1})
+            duplicates = sorted({name for name in names if names.count(name) > 1})
             if duplicates:
                 raise ValueError(
                     "Display contains duplicates: " + ", ".join(duplicates)
                 )
-            self.display = tuple(display)
+            self.display = parsed
 
         self.mark_initial = require_type(
             data.pop("mark_initial", False), bool, "mark_initial"
@@ -207,6 +210,18 @@ class EquilibriumInput:
             self.initial_amounts,
             self.adjusters,
         )
+
+    def _parse_display_entries(self, raw: object, scale: str) -> tuple[str, ...]:
+        display = require_type(raw, list, f"display {scale}")
+        for name in display:
+            require_type(name, str, "display name")
+            if name not in self.species and name not in self.phases:
+                raise ValueError(
+                    f"Display entry is not a declared species or pure phase: {name!r}"
+                )
+            if name in self.phases and math.isinf(self.initial_amounts[name]):
+                raise ValueError(f"Display contains an excess phase: {name!r}")
+        return tuple(display)
 
     def _parse_adjuster(self, side: str, raw: object) -> Adjuster:
         definition = require_type(raw, dict, f"{side} adjuster")

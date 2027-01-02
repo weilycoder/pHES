@@ -67,7 +67,10 @@ poetry run python -m pHES --help
       "additions": { "Na⁺": 1, "OH⁻": 1 },
     },
   },
-  "display": ["H₂A", "HA⁻", "A²⁻"],
+  "display": {
+    "log": ["H₂A", "HA⁻", "A²⁻"],
+    "linear": [],
+  },
   "mark_initial": true,
   "independent_variable": {
     "species": "H⁺",
@@ -86,7 +89,7 @@ poetry run python -m pHES --help
 | `phases` | 对象 | 纯相；值为 `{k, nu}`，`nu` 是该相的溶解反应。 |
 | `initial_amounts` | 对象 | 每升溶液的初始物质的量；键为已声明物种或相名，值为有限非负浮点数，或仅用于纯相的 `"inf"`。 |
 | `adjusters` | 对象（可选） | 显式调节剂，只能含 `decrease`、`increase` 两侧；省略或 `{}` 表示不配置。 |
-| `display` | 数组（可选） | 仅用于绘图的已声明水溶液物种与有限纯相混合列表；非空、无重复，按列出顺序绘制。纯相在左侧纵轴显示每升溶液中的平衡剩余量；截断阈值取所选曲线全部非零正值的最小值，低于阈值的纯相点不绘制。 |
+| `display` | 对象（可选） | 仅用于绘图的两类列表：`log` 使用对数纵轴，`linear` 使用线性纵轴；两类都可包含已声明水溶液物种与有限纯相。名称不得重复，两组中至少选择一个名称；省略时把所有水溶液物种放入 `log`。 |
 | `mark_initial` | 布尔值（可选） | 是否额外绘制闭合坐标的竖直虚线；默认 `false`。必须为 JSON 布尔值。 |
 | `independent_variable` | 对象 | 自变量；只含 `species`、`grid`，可选 `label`。 |
 
@@ -96,7 +99,11 @@ poetry run python -m pHES --help
 
 所有标量按 JSON 实际类型严格检查：整数字段必须是 `int`，浮点字段必须是 `float`（例如 `0.1` 而非 `1`），布尔值不能当数字；`k`、初始量和 `grid` 必须有限。
 
-`display` 只影响绘图，不改变求解和结果。它是可选的非空数组，按列出顺序混合选择已声明水溶液物种和有限纯相：物种取 `EquilibriumState.concentrations` 中的浓度，有限相取 `PhaseState.amount`，两者都画在左侧纵轴。绘图阈值取当前所选物种浓度和有限相剩余量中全部非零正值的最小值；未选中的数据不参与计算；若所选数据全为零，有限相零值仍不绘制。低于阈值的有限相原始数值不绘制，恰好等于阈值的数值保留；被截断的原始点不会以阈值代替，曲线在该处断开。若截断点旁有高于阈值的可见点，则朝截断点移动两点横坐标间距的 $10^{-12}$，在该处画到阈值的短线。初始量为 `0.0` 的有限相可以列入，其 `exhausted` 和 `absent` 状态的 `0` 因低于阈值而不会显示。该截断只作用于有限相曲线，不影响水溶液浓度，也不受 `log_scale` 设置影响。若某相的全部数据都被截断，图例仍保留相名，但图上没有可见的该相数据线。省略 `display` 时显示全部已声明水溶液物种且不绘制任何纯相；纯相不能是初始量为 `"inf"` 的足量相；数组必须非空、无重复，且每个名称都必须是已声明水溶液物种或有限纯相。
+`display` 只影响绘图，不改变求解和结果。它是可选对象，只能含 `log` 和 `linear` 两个数组，两组都按列出顺序选择已声明水溶液物种和有限纯相：物种取 `EquilibriumState.concentrations` 中的浓度，有限相取 `PhaseState.amount`（每升溶液中的平衡剩余量）。`log` 组画在左侧对数纵轴，`linear` 组画在右侧线性纵轴；只有 `linear` 组非空时，线性轴作为主轴。左侧对数纵轴固定标为 `Concentration or phase amount (mol L⁻¹) · log scale`；线性轴标题按其组内是否含有限相注明量，并追加 ` · linear scale`。两组都含曲线时，各自图例附在对应坐标轴上，紧邻曲线图及其横轴文字下方：左栏居中于绘图区左半部，右栏居中于右半部；两栏分别以加粗的 `Left axis — log` 与 `Right axis — linear` 为标题，字号为 8 磅。只有一组时，单一图例位于曲线图下方并使用相同字号，不添加左右分组标题。省略 `display` 时，所有已声明水溶液物种放入 `log`，`linear` 为空。
+
+`log` 组的有限相继续使用截断：阈值取该组所选物种浓度和有限相剩余量中全部非零正值的最小值，`linear` 组的数据不参与阈值计算。低于阈值的对数相原始数值（包括 `exhausted` 与 `absent` 状态的 `0`）不绘制，恰好等于阈值的数值保留；被截断的原始点不会以阈值代替，曲线在该处断开。若截断点旁有高于阈值的可见点，则朝截断点移动两点横坐标间距的 $10^{-12}$，在该处画到阈值的短线。若某相的全部数据都被截断，图例仍保留相名，但图上没有可见的该相数据线。该截断只作用于 `log` 组有限相，不影响水溶液浓度。`linear` 组的所有曲线直接使用原始数值，包括有限相的 `0`。
+
+两组中至少选择一个名称，名称不能重复（包括跨组重复），且每个名称都必须是已声明水溶液物种或有限纯相。初始量为 `"inf"` 的足量相不能列入任何一组。
 
 `mark_initial` 只控制是否多画一条竖线，闭合平衡本身总会计算并作为结果点返回。
 
@@ -154,7 +161,7 @@ poetry run python -m pHES --help
 
 ## 结果、命令行与 Python API
 
-命令行按 `display` 的顺序，在左侧对数纵轴上绘制所选水溶液物种的浓度和有限相的 $n/V$（单位 mol·L⁻¹），横轴名称取自 `independent_variable.label`；省略 `display` 时显示全部水溶液物种且不绘制纯相。有限相低于所选曲线全部非零正值最小值的原始点不绘制，恰好等于该阈值的点保留；在相邻可见点朝截断点移动局部横坐标间距的 $10^{-12}$ 处绘制短线表示截断。所有曲线共用图例。结果总含闭合点；`mark_initial` 为 `true` 时额外用竖直虚线标出闭合坐标，单点结果与标记重合时不重复画线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出并在标准错误给出无回溯的信息。
+命令行按 `display` 的两个分组绘图：`log` 组在左侧对数纵轴，`linear` 组在右侧线性纵轴，横轴名称取自 `independent_variable.label`。两组都可混合水溶液浓度和有限相的 $n/V$（单位 mol·L⁻¹）；省略 `display` 时，全部水溶液物种进入 `log`，不绘制纯相。左侧对数纵轴固定标为 `Concentration or phase amount (mol L⁻¹) · log scale`；线性轴标题按其组内是否含有限相注明量，并追加 ` · linear scale`。`log` 组有限相低于该组所选曲线全部非零正值最小值的原始点不绘制，恰好等于该阈值的点保留；在相邻可见点朝截断点移动局部横坐标间距的 $10^{-12}$ 处绘制短线表示截断。`linear` 组不截断，包括零值在内的原始数值都直接绘制。两组同时有曲线时，各自图例附在对应坐标轴上并紧邻曲线图及其横轴文字下方：左栏居中于绘图区左半部，右栏居中于右半部；两栏分别以加粗的 `Left axis — log` 与 `Right axis — linear` 为标题，字号为 8 磅。只有一组时，单一图例位于曲线图下方并使用相同字号，不添加左右分组标题。结果总含闭合点；`mark_initial` 为 `true` 时额外用竖直虚线标出闭合坐标，单点结果与标记重合时不重复画线。文件不存在、JSON5 语法错误、字段或约束校验失败、求解失败时，命令以状态码 `2` 退出并在标准错误给出无回溯的信息。
 
 ```python
 from pHES.parser import EquilibriumInput
@@ -209,7 +216,9 @@ figure.savefig("speciation.png")
 
 `EquilibriumSolver.solve_initial()` 返回不额外加料的单一闭合状态。`solve()` 返回含闭合点与两侧可达网格点的字典，按键升序；未配置的一侧和无法继续到达的网格点不会出现在结果中。`solve_at()` 不做这种省略：目标不可达、对应侧未配置或需要负剂量时抛出 `ValueError`，其他求解失败抛出 `RuntimeError`。
 
-`plot_speciation` 接受结构化状态或 `{坐标值: {物种名: 浓度}}` 映射。结构化状态用 `state.variable` 作横轴名，普通映射默认 `Independent variable`，也可用 `xlabel` 指定。关键字参数 `display` 按顺序指定要绘制的水溶液物种与有限纯相；结构化结果中，名称在 `concentrations` 中按浓度绘制，在 `phases` 中按每升溶液中的 `PhaseState.amount` 绘制，两者共用左侧纵轴和 `log_scale` 设置。阈值取所有所选曲线非零正值的最小值；低于阈值的有限相原始数值不绘制，恰好等于阈值的值保留。与截断区相邻且高于阈值的可见点朝截断点偏移局部横坐标间距的 $10^{-12}$ 后，会绘制到阈值的短线段。结果必须全部为结构化状态或全部为普通浓度映射，混合时抛 `TypeError`；普通映射无法提供纯相，因此纯相名称会按缺失名称以 `KeyError` 报错。其他名称缺失也抛 `KeyError`，足量相、空结果但显式传入 `display` 时抛 `ValueError`。省略 `display` 时绘制全部水溶液物种且不选择纯相；传入空序列时不绘制曲线。选择了至少一个有限相时纵轴标签为 `Concentration or phase amount (mol L⁻¹)`，否则保持 `Concentration`。`initial_state` 接受闭合 `EquilibriumState`，在其 `value` 处画竖直虚线且不加入图例、不修改结果；若标记不在结果坐标范围内、结果为空，或标记的自变量名与结构化结果不一致，抛 `ValueError`。函数返回根 `Figure` 和主轴 `Axes`：传入 `SubFigure` 中的 `Axes` 时返回所属根图。
+`plot_speciation` 接受结构化状态或 `{坐标值: {物种名: 浓度}}` 映射。结构化状态用 `state.variable` 作横轴名，普通映射默认 `Independent variable`，也可用 `xlabel` 指定。关键字参数 `display` 接受 `{"log": [...], "linear": [...]}`，两类分别使用左侧对数纵轴和右侧线性纵轴；结构化结果中，名称在 `concentrations` 中按浓度绘制，在 `phases` 中按每升溶液中的 `PhaseState.amount` 绘制。也兼容按顺序传入的普通序列：`log_scale=True`（默认）时整组进入 `log`，`log_scale=False` 时整组进入 `linear`；对象形式中的 `log`/`linear` 分组不受 `log_scale` 覆盖。对象形式的 `log` 组有限相阈值只取该组所选曲线非零正值的最小值，低于阈值的原始数值不绘制，恰好等于阈值的值保留；与截断区相邻且高于阈值的可见点朝截断点偏移局部横坐标间距的 $10^{-12}$ 后，会绘制到阈值的短线段。对象形式的 `linear` 组直接绘制原始数值，包括 `0`。旧式普通序列继续对其有限相使用截断，不受 `log_scale` 影响。
+
+结果必须全部为结构化状态或全部为普通浓度映射，混合时抛 `TypeError`；普通映射无法提供纯相，因此纯相名称会按缺失名称以 `KeyError` 报错。其他名称缺失也抛 `KeyError`，足量相、空结果但显式传入 `display` 时抛 `ValueError`。省略 `display` 时按 `log_scale` 绘制全部水溶液物种且不选择纯相；传入空选择时不绘制曲线。左侧对数纵轴固定标为 `Concentration or phase amount (mol L⁻¹) · log scale`，不受该组是否含有限相影响；线性纵轴按其组内是否含有限相标为 `Concentration or phase amount (mol L⁻¹) · linear scale` 或 `Concentration · linear scale`。两组都含曲线时，各自图例附在对应坐标轴上并紧邻曲线图及其横轴文字下方：左栏居中于绘图区左半部，右栏居中于右半部；两栏分别以加粗的 `Left axis — log` 和 `Right axis — linear` 为标题，组内按 `display` 顺序排列，字号均为 8 磅；只有一组时使用单一图例，不按轴分节，也不添加左右标题。`initial_state` 接受闭合 `EquilibriumState`，在其 `value` 处画竖直虚线且不加入图例、不修改结果；若标记不在结果坐标范围内、结果为空，或标记的自变量名与结构化结果不一致，抛 `ValueError`。函数返回根 `Figure` 和主轴 `Axes`：传入 `SubFigure` 中的 `Axes` 时返回所属根图。
 
 ## 许可证
 

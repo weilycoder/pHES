@@ -31,8 +31,11 @@
     "CaCO3(s)": 0.01,
     water: "inf",
   },
-  // Show selected species and the equilibrium amount of the finite solid.
-  display: ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻", "CaCO3(s)"],
+  // Plot dissolved species on the logarithmic axis and remaining solid linearly.
+  display: {
+    log: ["Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"],
+    linear: ["CaCO3(s)"],
+  },
   adjusters: {
     decrease: {
       name: "HCl",

@@ -226,9 +226,8 @@ class InitialMarkerVisualizationTests(unittest.TestCase):
                 )
             ]
             self.assertEqual(len(markers), 1)
-            legend = axes.get_legend()
-            self.assertIsNotNone(legend)
-            assert legend is not None
+            self.assertEqual(len(figure.legends), 1)
+            legend = figure.legends[0]
             legend_labels = [text.get_text() for text in legend.get_texts()]
             self.assertFalse(
                 any(label.startswith("Initial ") for label in legend_labels)

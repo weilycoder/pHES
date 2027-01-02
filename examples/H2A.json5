@@ -27,7 +27,10 @@
     "Na⁺": 0.001,
     water: "inf",
   },
-  display: ["H₂A", "HA⁻", "A²⁻"],
+  display: {
+    log: ["H₂A", "HA⁻", "A²⁻"],
+    linear: [],
+  },
   // To lower pH, add an explicit HCl dose; to raise pH, add an explicit NaOH dose.
   adjusters: {
     decrease: {

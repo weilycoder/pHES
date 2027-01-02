@@ -379,9 +379,12 @@ class ParserTests(unittest.TestCase):
 
     def test_display_defaults_to_all_declared_species(self):
         equilibrium = parse_input(base_input())
-        self.assertEqual(equilibrium.display, ("A", "H⁺"))
+        self.assertEqual(
+            equilibrium.display,
+            {"log": ("A", "H⁺"), "linear": ()},
+        )
 
-    def test_display_keeps_mixed_species_and_finite_phases_in_order(self):
+    def test_display_keeps_species_and_finite_phases_in_scale_groups(self):
         text = base_input(
             phases=(
                 '{"P":{"k":2.0,"nu":{"P":-1,"A":1}},'
@@ -389,8 +392,13 @@ class ParserTests(unittest.TestCase):
             ),
             amounts='{"A":0.1,"P":0.0,"Q":0.1}',
         )
-        equilibrium = parse_input(self.with_display(text, '["Q", "A", "P"]'))
-        self.assertEqual(equilibrium.display, ("Q", "A", "P"))
+        equilibrium = parse_input(
+            self.with_display(text, '{"log":["Q","A"],"linear":["P"]}')
+        )
+        self.assertEqual(
+            equilibrium.display,
+            {"log": ("Q", "A"), "linear": ("P",)},
+        )
 
     def test_display_must_reference_declared_species_or_finite_phases(self):
         text = base_input(
@@ -401,12 +409,20 @@ class ParserTests(unittest.TestCase):
             amounts='{"A":0.1,"P":0.0,"Q":"inf"}',
         )
         cases = [
-            ("[]", ValueError, "at least one"),
-            ('["A", "A"]', ValueError, "duplicates: A"),
+            ("{}", ValueError, "at least one"),
+            ('{"log":[]}', ValueError, "at least one"),
+            ('{"log":["A","A"]}', ValueError, "duplicates: A"),
+            ('{"log":["A"],"linear":["A"]}', ValueError, "duplicates: A"),
             ('"A"', TypeError, "display"),
-            ("[1]", TypeError, "display name"),
-            ('["missing"]', ValueError, "not a declared species or pure phase"),
-            ('["Q"]', ValueError, "excess phase"),
+            ('["A"]', TypeError, "display"),
+            ('{"log":[1]}', TypeError, "display name"),
+            (
+                '{"log":["missing"]}',
+                ValueError,
+                "not a declared species or pure phase",
+            ),
+            ('{"linear":["Q"]}', ValueError, "excess phase"),
+            ('{"log":["A"],"other":["P"]}', ValueError, "Unexpected keys"),
         ]
         for value, exception, message in cases:
             with self.subTest(value=value), self.assertRaisesRegex(exception, message):

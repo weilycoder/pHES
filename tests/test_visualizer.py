@@ -9,7 +9,9 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.figure import SubFigure
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure, SubFigure
+from matplotlib.legend import Legend
 
 from pHES.__main__ import main
 from pHES.parser import EquilibriumInput
@@ -19,6 +21,19 @@ from tests.fixtures import EXAMPLES_DIRECTORY
 
 H2A_EXAMPLE = EXAMPLES_DIRECTORY / "H2A.json5"
 H2A_POH_EXAMPLE = EXAMPLES_DIRECTORY / "H2A_pOH.json5"
+
+
+def only_figure_legend(figure: Figure) -> Legend:
+    if len(figure.legends) != 1:
+        raise AssertionError("Expected exactly one figure legend")
+    return figure.legends[0]
+
+
+def only_axis_legend(axes: Axes) -> Legend:
+    legend = axes.get_legend()
+    if legend is None:
+        raise AssertionError("Expected a legend on each plotted axis")
+    return legend
 
 
 def states_with_phases() -> dict[float, EquilibriumState]:
@@ -112,7 +127,7 @@ class VisualizerTests(unittest.TestCase):
             self.assertEqual(axes.get_yscale(), "log")
             self.assertEqual(
                 axes.get_ylabel(),
-                "Concentration or phase amount (mol L⁻¹)",
+                "Concentration or phase amount (mol L⁻¹) · log scale",
             )
             self.assertEqual(
                 [line.get_label() for line in axes.lines],
@@ -129,9 +144,7 @@ class VisualizerTests(unittest.TestCase):
             self.assertEqual(trace[0], 1e-14)
             self.assertEqual(trace[1], 5e-15)
             self.assertTrue(all(math.isnan(amount) for amount in empty))
-            legend = axes.get_legend()
-            self.assertIsNotNone(legend)
-            assert legend is not None
+            legend = only_figure_legend(figure)
             self.assertEqual(
                 [text.get_text() for text in legend.get_texts()],
                 ["solid", "A", "trace", "empty"],
@@ -230,11 +243,14 @@ class VisualizerTests(unittest.TestCase):
         finally:
             plt.close(figure)
 
-    def test_plot_without_selected_phases_keeps_the_concentration_label(self):
+    def test_plot_always_uses_the_full_quantity_label_on_the_log_axis(self):
         figure, axes = plot_speciation(states_with_phases(), display=["A"])
         try:
             self.assertEqual(len(figure.axes), 1)
-            self.assertEqual(axes.get_ylabel(), "Concentration")
+            self.assertEqual(
+                axes.get_ylabel(),
+                "Concentration or phase amount (mol L⁻¹) · log scale",
+            )
         finally:
             plt.close(figure)
 
@@ -273,9 +289,7 @@ class VisualizerTests(unittest.TestCase):
         try:
             markers = [line for line in axes.lines if line.get_linestyle() == "--"]
             self.assertEqual(len(markers), 1)
-            legend = axes.get_legend()
-            self.assertIsNotNone(legend)
-            assert legend is not None
+            legend = only_figure_legend(figure)
             self.assertEqual(
                 [text.get_text() for text in legend.get_texts()],
                 ["A", "solid"],
@@ -359,7 +373,7 @@ class VisualizerTests(unittest.TestCase):
             '"reactions":[],'
             '"phases":{"P":{"k":0.1,"nu":{"P":-1,"A":1}}},'
             '"initial_amounts":{"P":0.2},'
-            '"display":["A","P"],'
+            '"display":{"log":["A"],"linear":["P"]},'
             '"independent_variable":{"species":"A","grid":[1.0,1.0,1.0]}}'
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -370,7 +384,10 @@ class VisualizerTests(unittest.TestCase):
                 patch("pHES.__main__.plt.show"),
             ):
                 main([str(path)])
-        self.assertEqual(plot.call_args.kwargs["display"], ("A", "P"))
+        self.assertEqual(
+            plot.call_args.kwargs["display"],
+            {"log": ("A",), "linear": ("P",)},
+        )
 
 
 if __name__ == "__main__":

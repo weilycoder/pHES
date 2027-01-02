@@ -24,7 +24,10 @@
     "Na⁺": 0.001,
     water: "inf",
   },
-  display: ["H₂A", "HA⁻", "A²⁻"],
+  display: {
+    log: ["H₂A", "HA⁻", "A²⁻"],
+    linear: [],
+  },
   // The decrease side lowers pOH (adds OH⁻ as NaOH); the increase side adds HCl.
   adjusters: {
     decrease: {

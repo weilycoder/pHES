@@ -32,7 +32,10 @@ class ExampleOutputTests(unittest.TestCase):
         equilibrium = EquilibriumInput(EXAMPLES_DIRECTORY / "CaCO3.json5")
         self.assertEqual(
             equilibrium.display,
-            ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻", "CaCO3(s)"),
+            {
+                "log": ("Ca²⁺", "H₂CO₃", "HCO₃⁻", "CO₃²⁻"),
+                "linear": ("CaCO3(s)",),
+            },
         )
 
 
